@@ -70,7 +70,7 @@ class TaxonNameAiImportService
             // 要commit之後才呼叫API
             TaicolApiService::updateName(['min_taxon_name_id' => $min_taxon_name_id]);
 
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) { // TypeError 等 Error 也要 rollback，否則交易沒關、worker 後續工作都讀不到新資料
             DB::rollBack();
             throw $e;
         }

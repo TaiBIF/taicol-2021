@@ -82,7 +82,7 @@ class CreateNamesForNamespaceUsageJob implements ShouldQueue
             ]);
 
             ImportNamespaceUsageJob::dispatch($log->id);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) { // TypeError 等 Error 也要標記失敗，否則紀錄停在處理中
             Log::error('CreateNamesForNamespaceUsageJob failed', [
                 'log_id' => $this->logId,
                 'error'  => $e->getMessage(),

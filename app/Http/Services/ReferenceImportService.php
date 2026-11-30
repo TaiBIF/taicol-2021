@@ -142,7 +142,7 @@ class ReferenceImportService
         $authorNamesString = $this->cell($row, 'authors');
         $publishYear = $this->cell($row, 'publish_year');
         $articleTitle = $this->cell($row, 'article_title') ?? '';
-        $bookTitle = $this->cell($row, 'book_title');
+        $bookTitle = $this->cell($row, 'book_title') ?? '';
         $languageString = $this->cell($row, 'language') ?? '';
         $pageRange = $this->cell($row, 'page_range') ?? '';
 
@@ -157,6 +157,11 @@ class ReferenceImportService
 
         if (!$publishYear) {
             $this->addError($row, '發表年份 必填');
+        }
+
+        // 寫入時 saveBook() 一律需要書名 / 期刊名，空的會在寫入階段才失敗
+        if ($bookTitle === '') {
+            $this->addError($row, '書名 / 期刊名（book_title） 必填');
         }
 
         // if ($pageRange !== '' && !str_contains($pageRange, '–')) {
@@ -252,7 +257,7 @@ class ReferenceImportService
                     $count++;
                 }
                 DB::commit();
-            } catch (\Exception $e) {
+            } catch (\Throwable $e) { // TypeError 等 Error 也要 rollback，否則交易沒關、worker 後續工作都讀不到新資料
                 DB::rollBack();
                 throw new \Exception($e->getMessage());
             }
@@ -295,8 +300,9 @@ class ReferenceImportService
         $type = (int) $this->typeMap[$typeString];
         $publishYear = $this->cell($row, 'publish_year');
         $articleTitle = $this->cell($row, 'article_title') ?? '';
-        $bookTitle = $this->cell($row, 'book_title');
-        $bookAbbreviation = $this->cell($row, 'book_abbreviation');
+        // generateTitle / generateSubtitle 參數為 string，空欄（null）要轉成 ''
+        $bookTitle = $this->cell($row, 'book_title') ?? '';
+        $bookAbbreviation = $this->cell($row, 'book_abbreviation') ?? '';
         $volume = $this->volume($row, $type);
         $issue = $this->cell($row, 'issue') ?? '';
         $edition = $this->cell($row, 'edition') ?? '';

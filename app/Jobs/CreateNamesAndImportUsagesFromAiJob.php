@@ -167,7 +167,7 @@ class CreateNamesAndImportUsagesFromAiJob implements ShouldQueue
                 'success_count' => $importedCount,
                 'completed_at'  => now(),
             ]);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) { // TypeError 等 Error 也要標記失敗，否則紀錄停在處理中
             Log::error('CreateNamesAndImportUsagesFromAiJob failed', [
                 'log_id' => $this->logId,
                 'error'  => $e->getMessage(),
