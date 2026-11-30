@@ -1,14 +1,15 @@
 import fs from 'node:fs';
 import type { APIRequestContext } from '@playwright/test';
 import { newApi } from './api';
-import { userState } from './env';
+import { adminState, userState } from './env';
 
 /**
  * 測試資料命名規則（清除腳本 tests/e2e/cleanup.php 依此找資料）：
  * - 人名：last_name 以 E2E- 開頭
  * - 文獻：作者為 E2E- 人名；書名以 E2E- 開頭
  * - 學名：屬名固定 E2etest（學名不能有連字號）
- * - 收藏夾：標題以 E2E- 開頭（名錄之後加入）
+ * - 收藏夾、名錄：標題以 E2E- 開頭
+ * - 匯入（import.spec / namespace.spec）沿用上面的規則：人名 E2E-、書名 E2E-、學名 E2etest
  */
 export const PREFIX = 'E2E-';
 export const GENUS = 'E2etest';
@@ -22,6 +23,7 @@ export function tokenOf(stateFile: string): string {
 }
 
 export const userApi = () => newApi(tokenOf(userState));
+export const adminApi = () => newApi(tokenOf(adminState));
 
 async function json(res: Awaited<ReturnType<APIRequestContext['post']>>, what: string): Promise<any> {
     if (!res.ok()) {
