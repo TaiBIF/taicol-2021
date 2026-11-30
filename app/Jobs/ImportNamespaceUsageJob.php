@@ -162,7 +162,7 @@ class ImportNamespaceUsageJob implements ShouldQueue
                 'processed_rows' => $count,
                 'success_count' => $count,
             ]);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) { // TypeError 等 Error 也要標記失敗，否則紀錄停在處理中
             $log->refresh();
 
             if ($log->cancel_requested_at) {
