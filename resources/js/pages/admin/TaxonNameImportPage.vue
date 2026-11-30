@@ -20,7 +20,7 @@
 
                 <ul class="px-4 pb-2">
                     <li>1. 第一列請保留欄位名稱（表頭），系統以表頭比對，欄位順序可調整，但請勿更改欄名</li>
-                    <li>2. 命名規約, 階層, name 必填</li>
+                    <li>2. nomenclature（命名規約）、rank（階層）、latin_name（學名）必填</li>
                     <li>3. 作者欄位使用原母語完整名以「|」分隔；亦可改填對應的 person_id 欄位
                         （original_name_author_id 等），有填 id 時優先以 id 認定，可避免同名歧義</li>
                 </ul>

@@ -29,7 +29,6 @@ Route::get('/edit-logs', 'EditLogController@logs');
 
 Route::get('/persons/{id}', 'PersonController@show');
 Route::get('/persons/{id}/references', 'PersonController@references');
-Route::get('/persons/{id}/taxon-names', 'PersonController@taxonNames');
 Route::get('/persons/{id}/type-specimens', 'PersonController@typeSpecimens');
 
 Route::resource('references', 'ReferenceController')->only('index', 'show');
