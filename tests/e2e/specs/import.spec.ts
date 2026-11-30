@@ -65,8 +65,7 @@ async function expectErrorFile(page: Page, expected: RegExp) {
     await expect(card).toBeHidden();
 }
 
-// 舊版完成時會跳出兩個相同的提示（見交接文件），只看第一個
-const success = (page: Page) => expect(page.getByText('成功匯入 1 筆').first()).toBeVisible({ timeout: 90_000 });
+const success = (page: Page) => expect(page.getByText('成功匯入 1 筆')).toBeVisible({ timeout: 90_000 });
 
 test.describe('人名匯入', () => {
     test('成功', async ({ page }) => {

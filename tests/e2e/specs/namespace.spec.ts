@@ -155,7 +155,7 @@ test('Excel 匯入分類群', async ({ page }) => {
 
     // 成功後 modal 自動關閉並重新載入列表
     const reload = waitForApi(page, usagesApi());
-    await expect(page.getByText('成功匯入 2 筆').first()).toBeVisible({ timeout: 90_000 });
+    await expect(page.getByText('成功匯入 2 筆')).toBeVisible({ timeout: 90_000 });
     await reload;
     await expect(modal(page)).toHaveCount(0);
     await expect(rows(page)).toHaveCount(4);
@@ -219,7 +219,7 @@ test('Excel 匯入含未建立的學名：批次新增學名後繼續匯入', as
     await expect(page).toHaveURL(new RegExp(`${listUrl()}/?(\\?|$)`));
     // worker 很快就做完，modal 可能一打開就關閉，所以不檢查 modal，只看成功提示
     const reload = waitForApi(page, usagesApi());
-    await expect(page.getByText('成功匯入 1 筆').first()).toBeVisible({ timeout: 120_000 });
+    await expect(page.getByText('成功匯入 1 筆')).toBeVisible({ timeout: 120_000 });
     await reload;
     await expect(rows(page)).toHaveCount(5);
     await expect(page.locator('#usage-content-container')).toContainText(s1);
