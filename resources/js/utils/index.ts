@@ -14,8 +14,18 @@ export const getBase64 = (file) => new Promise((resolve, reject) => {
     reader.onerror = (error) => reject(error);
 });
 
+// 只建立一次。createToastInterface(options) 每次都會再掛一個容器，
+// 且 app.js 的 Vue.use(Toast, toastOptions) 已把 eventBus 寫進同一個 toastOptions 物件，
+// 所有容器共用同一個 eventBus：第 N 次通知會疊出 N+1 個相同的提示（位置重疊，肉眼看起來像一個）。
+// 改用 plugin 的 eventBus、不再掛新容器。
+let toast: ReturnType<typeof createToastInterface> | null = null;
+
 export const openNotify = (message, type = 'is-success') => {
-    const toast = createToastInterface(toastOptions);
+    if (!toast) {
+        toast = (toastOptions as any).eventBus
+            ? createToastInterface((toastOptions as any).eventBus)
+            : createToastInterface(toastOptions);
+    }
     toast({ component: InfoToast, props: { message, type } });
 };
 
