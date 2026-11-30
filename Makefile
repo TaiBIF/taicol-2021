@@ -15,7 +15,7 @@ UPG_APP     := taicol-nametool-upg-app
 PROD_APP    := taicol-nametool-app
 PROD_WORKER := taicol-nametool-worker
 
-.PHONY: dev-up dev-down dev-build stag-build stag-up stag-down stag-reload upg-build upg-up upg-down upg-reload prod-build prod-up prod-down prod-reload
+.PHONY: dev-up dev-down dev-build stag-build stag-up stag-down stag-reload upg-build upg-up upg-down upg-reload prod-build prod-up prod-down prod-reload e2e e2e-check e2e-clean e2e-snapshots
 
 # 換了 PHP／Blade／routes 或跑完 ./deploy.sh 之後，讓變更生效（不重建、不重啟 app）
 # 參數：$(1) app 容器
@@ -80,3 +80,45 @@ prod-reload:
 
 prod-down:
 	docker compose -f production.yml down
+
+# ---- E2E（Playwright，在 Docker 內跑，見 tests/e2e）----
+# make e2e                                  舊版測試站，全部 spec
+# make e2e E2E_SITE=upg                     升級測試站
+# make e2e E2E_ARGS="specs/import.spec.ts"  只跑指定 spec（也可加 Playwright 參數，如 --headed 以外的選項）
+# make e2e-snapshots                        重新產生截圖基準（只在舊版測試站做）
+# make e2e-clean                            只清除 E2E- 測試資料（E2E_ARGS=--dry-run 只預覽）
+# 前後各清一次測試資料；測試失敗也會清，最後回傳測試結果。兩站共用 DB，不要同時跑兩邊。
+E2E_SITE ?= stag
+E2E_SSH  ?= tc-stag
+E2E_ARGS ?=
+ifeq ($(E2E_SITE),stag)
+E2E_BASE_URL  := https://staging.taicol.tw
+E2E_CLEAN_APP := $(STAG_APP)
+else ifeq ($(E2E_SITE),upg)
+E2E_BASE_URL  := https://staging-upgrade.taicol.tw
+E2E_CLEAN_APP := $(UPG_APP)
+endif
+# Playwright image 版本跟 tests/e2e/package-lock.json 一致
+PLAYWRIGHT_VERSION := $(shell awk '/"node_modules\/@playwright\/test"/{f=1} f&&/"version"/{gsub(/[",]/,"",$$2);print $$2;exit}' tests/e2e/package-lock.json)
+PLAYWRIGHT_IMAGE   := mcr.microsoft.com/playwright:v$(PLAYWRIGHT_VERSION)-noble
+E2E_CLEAN = ssh $(E2E_SSH) "docker exec -i $(E2E_CLEAN_APP) php" < tests/e2e/cleanup.php
+E2E_RUN   = docker run --rm -it --ipc=host -e BASE_URL=$(E2E_BASE_URL) \
+	-v "$(CURDIR)/tests/e2e":/work -w /work $(PLAYWRIGHT_IMAGE) \
+	bash -c "npm ci --no-audit --no-fund --loglevel=error && npx playwright test $(1)"
+
+e2e-check:
+	@test -n "$(E2E_BASE_URL)" || { echo "E2E_SITE 只能是 stag 或 upg"; exit 1; }
+	@test -n "$(PLAYWRIGHT_VERSION)" || { echo "讀不到 tests/e2e/package-lock.json 的 @playwright/test 版本"; exit 1; }
+	@echo "==> E2E：$(E2E_BASE_URL)（清除資料：$(E2E_CLEAN_APP)，image：$(PLAYWRIGHT_IMAGE)）"
+
+e2e: e2e-check
+	$(E2E_CLEAN)
+	@status=0; $(call E2E_RUN,$(E2E_ARGS)) || status=$$?; \
+	$(E2E_CLEAN); \
+	exit $$status
+
+e2e-snapshots: e2e-check
+	$(call E2E_RUN,specs/visual.spec.ts --update-snapshots)
+
+e2e-clean: e2e-check
+	ssh $(E2E_SSH) "docker exec -i $(E2E_CLEAN_APP) php -- $(E2E_ARGS)" < tests/e2e/cleanup.php
