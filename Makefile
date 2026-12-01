@@ -131,7 +131,7 @@ TEST_ARGS ?=
 test:
 	docker compose --profile test up -d --wait mysql-test
 	docker exec $(DEV_APP) php artisan config:clear
-	docker exec $(DEV_APP) php artisan test $(TEST_ARGS)
+	docker exec -t $(DEV_APP) php artisan test $(TEST_ARGS)
 
 test-db-reset:
 	docker compose --profile test rm -sf mysql-test

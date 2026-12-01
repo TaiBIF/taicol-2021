@@ -8,16 +8,22 @@
 set -euo pipefail
 MODE=$1; DIR=$2; APP=$3
 LOOKUP_TABLES="ranks nomenclatures nomenclature_rank countries"
+
 [ -f "$DIR/.env" ] || { echo "找不到 $DIR/.env（遠端路徑請用 '\$HOME/...'，不要用 ~）" >&2; exit 1; }
 
 # 只取 DB_ 開頭的設定，用 shell 解析（可處理引號與行尾註解）
 eval "$(grep -E '^DB_(HOST|PORT|DATABASE|USERNAME|PASSWORD)=' "$DIR/.env")"
 export DB_HOST DB_PORT DB_DATABASE DB_USERNAME DB_PASSWORD
 
+# 優先沿用主機上已有的 mysql image（例如測試站 DB 容器的 image），避免另外下載；都沒有才用 mysql:8.0
+IMAGE=${MYSQL_IMAGE:-$(docker ps --format '{{.Image}}' | grep -m1 -E '^mysql:8' || true)}
+IMAGE=${IMAGE:-mysql:8.0}
+echo "使用 image：$IMAGE" >&2
+
 docker run --rm --network "container:$APP" \
   -e DB_HOST -e DB_PORT -e DB_DATABASE -e DB_USERNAME -e DB_PASSWORD \
   -e MODE="$MODE" -e LOOKUP_TABLES="$LOOKUP_TABLES" \
-  mysql:8.0 sh -c '
+  "$IMAGE" sh -c '
   export MYSQL_PWD="$DB_PASSWORD"
   C="-h $DB_HOST -P ${DB_PORT:-3306} -u $DB_USERNAME"
   O="--single-transaction --no-tablespaces --set-gtid-purged=OFF --column-statistics=0 --skip-comments"
