@@ -33,3 +33,5 @@ dump.rdb
 .env.prod
 
 traefik/acme.json
+# T2：測試 DB 比對用的暫存 dump
+/tests/fixtures/tmp/
