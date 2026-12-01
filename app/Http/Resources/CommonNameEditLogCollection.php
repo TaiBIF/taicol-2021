@@ -7,14 +7,12 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use App\ReferenceUsage;
 
-
-const actionMap = [
-    ImportUsageLog::ACTION_COMMON_NAME_UPDATE => 'create',
-];
-
-
 class CommonNameEditLogCollection extends JsonResource
 {
+    private const ACTION_MAP = [
+        ImportUsageLog::ACTION_COMMON_NAME_UPDATE => 'create',
+    ];
+
     /**
      * Transform the resource into an array.
      *
@@ -33,7 +31,7 @@ class CommonNameEditLogCollection extends JsonResource
 
         return [
             'created_at' => $this->created_at->format('Y-m-d'),
-            'action' => actionMap[$this->action],
+            'action' => self::ACTION_MAP[$this->action],
             'edited_taxon_name_id' => $this->taxon_name_id,
             'item' => $common_names,
             'by' => $this->user->name,
