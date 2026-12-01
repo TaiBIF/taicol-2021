@@ -1,5 +1,5 @@
 # 使用 FPM 版本以支援 Nginx 連線
-FROM php:8.2-fpm-alpine
+FROM php:8.4-fpm-alpine
 
 # 1. 安裝系統依賴(含 entrypoint 需要的 shadow 與 su-exec)
 RUN apk add --no-cache \
