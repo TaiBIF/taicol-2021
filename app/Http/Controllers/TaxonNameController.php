@@ -64,6 +64,18 @@ class TaxonNameController extends Controller
             $replace_words = [' subgen. ', ' sect. ', ' subsect. ', ' subsp. ',' nothosubsp.',' var. ',' subvar. ',' nothovar. ',' fo. ',' subf. ',' f.sp. ',' race ',' strip ',' m. ',' ab. ',' × '];
             $keyword_wo_rank = str_replace($replace_words, ' ', $keyword);
 
+            // 沒有關鍵字時（含只輸入符號被濾掉）直接回空結果；MATCH ... AGAINST ('**') 會讓 MySQL 報語法錯誤
+            if (trim($keyword) === '' || trim($keyword_wo_rank) === '') {
+                return response()->json(['data' => []]);
+            }
+
+            // 排序用的比對值一律走 binding，不直接把關鍵字拼進 SQL
+            $rankOrderBindings = [
+                $keyword, $keyword_wo_rank,
+                $keyword . '%', $keyword_wo_rank . '%',
+                '% ' . $keyword, '% ' . $keyword_wo_rank,
+            ];
+
             $queryA = TaxonName::selectRaw("'taxon_name' as n, id, name as title, search_name as search_title")
                     ->where('deleted_at', null)
                     ->where('is_publish', 1)
@@ -85,7 +97,7 @@ class TaxonNameController extends Controller
 
 
             
-            $query = $queryA->orderByRaw("CASE WHEN LOWER(`title`) = '{$keyword}' OR LOWER(`search_title`) = '{$keyword_wo_rank}'  THEN 0 WHEN LOWER(`title`) LIKE '{$keyword}%' OR LOWER(`search_title`) LIKE '{$keyword_wo_rank}%' THEN 1 WHEN LOWER(`title`) LIKE '% {$keyword}' OR LOWER(`search_title`) LIKE '% {$keyword_wo_rank}' THEN 2 ELSE 3 END");
+            $query = $queryA->orderByRaw("CASE WHEN LOWER(`title`) = ? OR LOWER(`search_title`) = ?  THEN 0 WHEN LOWER(`title`) LIKE ? OR LOWER(`search_title`) LIKE ? THEN 1 WHEN LOWER(`title`) LIKE ? OR LOWER(`search_title`) LIKE ? THEN 2 ELSE 3 END", $rankOrderBindings);
             
             // 先把搜尋人名的部分拿掉 不確定用途
             // $queryB = Person::selectRaw("'person' as n, id, concat(last_name,', ',first_name,' ',middle_name) as title, concat(last_name,', ',first_name,' ',middle_name) as search_title")
@@ -134,7 +146,8 @@ class TaxonNameController extends Controller
                     ->whereIn('taxon_names.id', $query->limit($perPage)->pluck('id'))
 
                 ->orderByRaw(
-                    "CASE WHEN LOWER(`name`) = '{$keyword}' OR LOWER(`search_name`) = '{$keyword_wo_rank}'  THEN 0 WHEN LOWER(`name`) LIKE '{$keyword}%' OR LOWER(`search_name`) LIKE '{$keyword_wo_rank}%' THEN 1 WHEN LOWER(`name`) LIKE '% {$keyword}' OR LOWER(`search_name`) LIKE '% {$keyword_wo_rank}' THEN 2 ELSE 3 END"
+                    "CASE WHEN LOWER(`name`) = ? OR LOWER(`search_name`) = ?  THEN 0 WHEN LOWER(`name`) LIKE ? OR LOWER(`search_name`) LIKE ? THEN 1 WHEN LOWER(`name`) LIKE ? OR LOWER(`search_name`) LIKE ? THEN 2 ELSE 3 END",
+                    $rankOrderBindings
                 )
                 ->orderBy('taxon_names.name')
                 ->limit($perPage)
