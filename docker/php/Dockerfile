@@ -1,4 +1,4 @@
-FROM php:8.2-cli-alpine
+FROM php:8.4-cli-alpine
 
 # 安裝必要擴展
 # 1. 加上 icu-dev (修復 IntlChar 報錯必備)
