@@ -724,9 +724,12 @@ class MyNamespaceUsageController extends Controller
         $namespaceId = $request->get('namespace_id');
 
         $namespace = MyNamespace::find($namespaceId);
+        if (!$namespace) {
+            return response()->json(['message' => 'Namespace not found'], 404);
+        }
         $data['title'] = $namespace->title;
         $user = User::find($namespace->user_id);
-        $data['author'] = $user->name;
+        $data['author'] = $user ? $user->name : null;
         $data['updated_at'] = $namespace->updated_at;
 
         $referencesString = ImportChecklistLog::where('namespace_id', $namespaceId)

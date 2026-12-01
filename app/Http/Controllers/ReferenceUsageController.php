@@ -833,6 +833,11 @@ class ReferenceUsageController extends Controller
 
     public function references(Request $request) {
 
+        $request->validate([
+            'method' => 'required|in:1,3',
+            'higherTaxa' => 'nullable|array',
+        ]);
+
         $method = $request->get('method');
         $onlyInTaiwan = $request->get('onlyInTaiwan');
         $excludeCultured = $request->get('excludeCultured');
@@ -864,6 +869,13 @@ class ReferenceUsageController extends Controller
         curl_setopt($curl, CURLOPT_TIMEOUT, 120);
         $result = curl_exec($curl);
         $jsonResult = json_decode($result, true);
+
+        // 外部服務沒回應或回傳的不是 JSON 陣列
+        if (!is_array($jsonResult)) {
+            return response()->json([
+                'message' => '外部名錄服務暫時無法回應，請稍後再試。',
+            ], 502);
+        }
 
         if (count($jsonResult) > 0) {
 

@@ -22,8 +22,14 @@ class EditLogController extends Controller
 {
     public function logs(Request $request)
     {
-        $offset = $request->get('offset', 0);
-        $log_type = $request->get('log_type', 0);
+        $request->validate([
+            'log_type' => 'required|in:usage,commonname,' . implode(',', array_keys(LogTypeMap)),
+            'log_id' => 'nullable|integer',
+            'offset' => 'nullable|integer|min:0',
+        ]);
+
+        $offset = (int) $request->get('offset', 0);
+        $log_type = $request->get('log_type');
         $log_id = $request->get('log_id', 0);
 
         if ($log_type == 'usage'){
