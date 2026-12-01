@@ -52,4 +52,12 @@ class BiotaTokenTest extends TestCase
             ->assertJsonPath('title', 'Phpunit biota namespace')
             ->assertJsonStructure(['title', 'author', 'updated_at', 'literatures']);
     }
+
+    public function test_unknown_namespace_returns_404(): void
+    {
+        config(['services.biota.token' => self::TOKEN]);
+
+        $this->getJson('/api/biota?namespace_id=999999999&token=' . self::TOKEN)->assertNotFound();
+        $this->getJson('/api/biota?token=' . self::TOKEN)->assertNotFound();
+    }
 }
