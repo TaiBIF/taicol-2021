@@ -14,9 +14,9 @@
         "ext-json": "*",
         "aws/aws-sdk-php": "^3.344",
         "guzzlehttp/guzzle": "^7.8",
-        "laravel/framework": "^10.48",
-        "laravel/sanctum": "^3.3",
-        "laravel/tinker": "^2.9",
+        "laravel/framework": "^11.0",
+        "laravel/sanctum": "^4.0",
+        "laravel/tinker": "^2.10",
         "maatwebsite/excel": "^3.1.67",
         "phpoffice/phpspreadsheet": "^1.30.4",
         "predis/predis": "^3.3"
@@ -25,9 +25,9 @@
         "barryvdh/laravel-debugbar": "^3.13",
         "fakerphp/faker": "^1.19",
         "mockery/mockery": "^1.3.1",
-        "nunomaduro/collision": "^7.10",
-        "phpunit/phpunit": "^10.5",
-        "spatie/laravel-ignition": "^2.4"
+        "nunomaduro/collision": "^8.1",
+        "phpunit/phpunit": "^11.0",
+        "spatie/laravel-ignition": "^2.8"
     },
     "config": {
         "optimize-autoloader": true,
