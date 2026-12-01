@@ -21,6 +21,8 @@ services:
     volumes:
       - .:/var/www/html
       - ./uploads.ini:/usr/local/etc/php/conf.d/uploads.ini
+      - ../taicol-2021/public/pdfs:/var/www/html/public/pdfs                    # 與舊版測試站、AI 服務共用
+      - ../taicol-2021/public/usage_results:/var/www/html/public/usage_results  # AI 服務寫入的學名使用結果
     depends_on:
       - redis
     networks:
@@ -41,6 +43,8 @@ services:
     volumes:
       - ./docker/nginx/upgrade.conf:/etc/nginx/conf.d/default.conf
       - .:/var/www/html
+      - ../taicol-2021/public/pdfs:/var/www/html/public/pdfs                    # 與舊版測試站、AI 服務共用
+      - ../taicol-2021/public/usage_results:/var/www/html/public/usage_results  # AI 服務寫入的學名使用結果
     networks:
       - traefik-nametool
     labels:
@@ -77,6 +81,8 @@ services:
     volumes:
       - .:/var/www/html
       - ./uploads.ini:/usr/local/etc/php/conf.d/uploads.ini
+      - ../taicol-2021/public/pdfs:/var/www/html/public/pdfs                    # 與舊版測試站、AI 服務共用
+      - ../taicol-2021/public/usage_results:/var/www/html/public/usage_results  # AI 服務寫入的學名使用結果
     networks:
       - gateway
       - upg-internal
