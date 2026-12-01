@@ -15,7 +15,7 @@ UPG_APP     := taicol-nametool-upg-app
 PROD_APP    := taicol-nametool-app
 PROD_WORKER := taicol-nametool-worker
 
-.PHONY: dev-up dev-down dev-build stag-build stag-up stag-down stag-reload upg-build upg-up upg-down upg-reload prod-build prod-up prod-down prod-reload e2e e2e-check e2e-clean e2e-snapshots
+.PHONY: dev-up dev-down dev-build stag-build stag-up stag-down stag-reload upg-build upg-up upg-down upg-reload prod-build prod-up prod-down prod-reload e2e e2e-check e2e-clean e2e-snapshots test test-db-reset
 
 # 換了 PHP／Blade／routes 或跑完 ./deploy.sh 之後，讓變更生效（不重建、不重啟 app）
 # 參數：$(1) app 容器
@@ -122,3 +122,16 @@ e2e-snapshots: e2e-check
 
 e2e-clean: e2e-check
 	ssh $(E2E_SSH) "docker exec -i $(E2E_CLEAN_APP) php -- $(E2E_ARGS)" < tests/e2e/cleanup.php
+
+# ---- PHPUnit（測試 DB 為 docker-compose.yml 的 mysql-test）----
+# make test                                 跑全部
+# make test TEST_ARGS="--filter=AuthTest"   只跑指定測試
+# make test-db-reset                        schema / 對照表更新後執行，下次 make test 重新匯入
+TEST_ARGS ?=
+test:
+	docker compose --profile test up -d --wait mysql-test
+	docker exec $(DEV_APP) php artisan config:clear
+	docker exec $(DEV_APP) php artisan test $(TEST_ARGS)
+
+test-db-reset:
+	docker compose --profile test rm -sf mysql-test
