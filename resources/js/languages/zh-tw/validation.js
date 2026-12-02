@@ -1,6 +1,9 @@
 export default {
     // common
     'common.selfNotAllowed': '不能為自己',
+    'common.max': '超過長度上限',
+    'common.invalid': '格式不符',
+    'common.notExists': '資料不存在',
 
     // reference
     'reference.min': '必填',

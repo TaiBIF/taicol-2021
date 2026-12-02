@@ -53,12 +53,8 @@ class MyNamespaceUsageController extends Controller
 
     public function index(Request $request, $namespaceId)
     {
+        // 擁有者與是否存在已由 namespace.owner middleware 檢查（先於補學名頁判斷）
         $namespace = MyNamespace::find($namespaceId);
-
-        // 先檢查權限，再判斷是否導去補學名頁（避免非擁有者也被導向）
-        if (!$namespace || $namespace->user_id !== $request->user()->id) {
-            return response()->json([], 401);
-        }
 
         // 判斷從ai匯入的話是不是有需要新增的學名
         $hasUnmatchedNames = ImportAiLog::where('import_to_id', $namespaceId)
@@ -116,6 +112,10 @@ class MyNamespaceUsageController extends Controller
             ->where('namespace_id', $namespaceId)
             ->where('id', $usageId)
             ->first();
+
+        if (!$usage) {
+            return response()->json(['message' => '找不到此學名使用'], 404);
+        }
 
         $accepted = MyNamespaceUsage::with([
             'parent',
@@ -188,6 +188,12 @@ class MyNamespaceUsageController extends Controller
 
     public function update(Request $request, $namespaceId, $usageId)
     {
+        // usage 必須屬於此名錄（名錄擁有者已由 namespace.owner middleware 檢查）
+        $originUsage = MyNamespaceUsage::where('namespace_id', $namespaceId)->find($usageId);
+        if (!$originUsage) {
+            return response()->json(['message' => '找不到此學名使用'], 404);
+        }
+
         $taxonNameId = $request->get('taxon_name_id');
 
         $typeSpecimens = $request->get('type_specimens');
@@ -195,7 +201,13 @@ class MyNamespaceUsageController extends Controller
         $status = $request->get('status');
 
         $request->validate([
-            'status' => 'required',
+            'status' => 'required|string|max:255',
+            'name_remark' => 'nullable|string|max:65535',
+            'custom_name_remark' => 'nullable|string|max:65535',
+            'type_specimens' => 'nullable|array',
+            'per_usages' => 'nullable|array',
+            'properties' => 'nullable|array',
+            'properties.common_names' => 'nullable|array',
             'properties.indications' => 'required_if:status,misapplied,undetermined',
             'parent_taxon_name_id' => function ($attribute, $parentTaxonNameId, $fail) use ($taxonNameId) {
                 // validate parent taxon name id
@@ -215,16 +227,16 @@ class MyNamespaceUsageController extends Controller
                     if (!$this->parentService->isValidCultivarParent($taxonName, $parentTaxonNameId)) {
                         $fail('usage.wrongParent');
                     }
-                } else if ($taxonName->rank->key === 'species' && !in_array($parentTaxonName->rank->key, $speciesParentKey)) {
+                } else if ($taxonName->rank->key === 'species' && (!$parentTaxonName || !in_array($parentTaxonName->rank->key, $speciesParentKey))) {
                     $fail('usage.wrongParent');
                 // 種下
-                } else if (in_array($taxonName->rank->key, $underSpecies) && count($taxonName->properties['species_layers']) == 1 && $taxonName->properties['species_id'] != $parentTaxonNameId) {
+                } else if (in_array($taxonName->rank->key, $underSpecies) && count($taxonName->properties['species_layers'] ?? []) == 1 && ($taxonName->properties['species_id'] ?? null) != $parentTaxonNameId) {
                     $fail('usage.wrongParent');
                 // 種下下
-                } else if (in_array($taxonName->rank->key, $underSpecies) && count($taxonName->properties['species_layers']) == 2) {
+                } else if (in_array($taxonName->rank->key, $underSpecies) && count($taxonName->properties['species_layers'] ?? []) == 2) {
                     $correctParentTaxonNameString = $taxonName->properties['latin_genus'] . ' '  . $taxonName->properties['latin_s1'];
                     $correctParentTaxonNameString .= ' ' . $taxonName->properties['species_layers'][0]['rank_abbreviation'] . ' ' . $taxonName->properties['species_layers'][0]['latin_name'];
-                    if ($parentTaxonName->name != $correctParentTaxonNameString){
+                    if (!$parentTaxonName || $parentTaxonName->name != $correctParentTaxonNameString){
                         $fail('usage.wrongParent');
                     }
                 } else if ($parentTaxonNameId === $taxonNameId) {
@@ -237,12 +249,12 @@ class MyNamespaceUsageController extends Controller
             'type_specimens.*.collection_day' => 'max:2',
             'type_specimens.*.collector_ids' => 'array|exists:persons,id',
             'type_specimens.*.isotypes.*.herbarium' => 'required',
-            'per_usages.*.reference_id' => 'required',
+            'per_usages.*.reference_id' => 'required|integer',
             'per_usages.*.show_page' => ['nullable', 'regex:/^[0-9a-zA-Z\-–,]+$/'],
             'per_usages.*.pro_parte_text' => 'required_if:per_usages.*.pro_parte_type,excl. ＿＿,quoad ＿＿',
             'properties.is_in_taiwan' => $status === 'accepted' ? 'required' : '',
-            'properties.common_names.*.name' => 'required',
-            'properties.common_names.*.language' => 'required',
+            'properties.common_names.*.name' => 'required|string',
+            'properties.common_names.*.language' => 'required|string',
 
         ], [
             'min' => 'usage.required',
@@ -252,13 +264,13 @@ class MyNamespaceUsageController extends Controller
             'required_without' => 'usage.required',
             'integer' => 'usage.integer',
             'per_usages.*.show_page.regex' => 'usage.show_page.regex',
+            'max' => 'common.max',
+            'string' => 'common.invalid',
+            'array' => 'common.invalid',
         ]);
 
+        // 名錄存在與擁有者已由 namespace.owner middleware 檢查
         $namespace = MyNamespace::find($namespaceId);
-
-        if (!$namespace) {
-            return response()->setStatusCode(404);
-        }
 
         DB::beginTransaction();
 
@@ -266,10 +278,10 @@ class MyNamespaceUsageController extends Controller
 
         $usage = $request->all();
 
-        $originUsage = MyNamespaceUsage::find($usageId);
         $firstUsage = $namespace->usages()->orderBy('group')->orderBy('order')->first();
 
         if ($firstUsage->id === $originUsage->id && $usage['status'] !== 'accepted') {
+            DB::rollBack();
             return response()->json([
                 'message' => '第一筆必須為 accepted',
                 'errors' => [
@@ -327,9 +339,9 @@ class MyNamespaceUsageController extends Controller
             return response()->json([
                 'data' => $usage
             ]);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollBack();
-            Log::error("[usage] - udpate::fail {$e->getMessage()}");
+            Log::error('[namespace usage] update failed', ['usage_id' => $usageId, 'exception' => $e]);
             return response()->json([
                 'message' => 'error'
             ], 500);
@@ -339,11 +351,17 @@ class MyNamespaceUsageController extends Controller
     public function updateUsageProperties(Request $request, $namespaceId)
     {
 
-        $namespace = MyNamespace::with('usages')->find($namespaceId);
+        $request->validate([
+            'distribution_in_tw' => 'nullable|string|max:65535',
+            'alien_type' => 'nullable|string|max:255',
+            'alien_status_note' => 'nullable|string|max:65535',
+        ], [
+            'max' => 'common.max',
+            'string' => 'common.invalid',
+        ]);
 
-        if (!$namespace) {
-            return response()->setStatusCode(404);
-        }
+        // 名錄存在與擁有者已由 namespace.owner middleware 檢查
+        $namespace = MyNamespace::with('usages')->find($namespaceId);
 
 
         DB::beginTransaction();
@@ -371,12 +389,14 @@ class MyNamespaceUsageController extends Controller
                         'is_new_record' => !isset($p['is_new_record']) ? null : (!!$p['is_new_record'] ? 1 : 0),
                         'alien_type' => $p['alien_type'] ?? '',
                         'alien_status_note' => $p['alien_status_note'] ?? '',
-                    ] + $usage->properties;
+                    ] + ($usage->properties ?? []);
                 $usage->save();
             }
             DB::commit();
-        } catch (\Exception) {
+        } catch (\Throwable $e) {
             DB::rollBack();
+            Log::error('[namespace usage properties]', ['namespace_id' => $namespaceId, 'exception' => $e]);
+            return response()->json(['message' => '儲存失敗'], 500);
         }
 
         return response([]);
@@ -390,6 +410,19 @@ class MyNamespaceUsageController extends Controller
         $usages = $request->all();
 
         $request->validate([
+            '*' => 'array',
+            '*.id' => 'nullable|integer',
+            // 既有資料可能有空字串，所以只要求欄位存在（程式直接讀這兩個 key）
+            '*.status' => 'present|nullable|string|max:255',
+            '*.is_indent' => 'present|nullable|boolean',
+            '*.is_title' => 'nullable|boolean',
+            '*.is_deleted' => 'nullable|boolean',
+            '*.taxon_name_id' => 'required_without:*.id|nullable|integer',
+            '*.properties' => 'nullable|array',
+            '*.per_usages' => 'nullable|array',
+            '*.type_specimens' => 'nullable|array',
+            '*.name_remark' => 'nullable|string|max:65535',
+            '*.custom_name_remark' => 'nullable|string|max:65535',
             '*.type_specimens.*.use' => 'required',
             '*.type_specimens.*.kind' => 'required|integer',
             '*.type_specimens.*.country' => 'required_if:type_specimens.*.kind,1',
@@ -405,23 +438,52 @@ class MyNamespaceUsageController extends Controller
             'required' => '必填',
             'required_if' => '必填',
             'required_without' => '必填',
+            'present' => '必填',
+            'max' => '超過長度上限',
+            'string' => '格式不符',
+            'array' => '格式不符',
+            'boolean' => '格式不符',
+            'integer' => '須為數字',
         ]);
+
+        // 新增的 usage 學名必須存在（my_namespace_usages.taxon_name_id 沒有外鍵）
+        $newTaxonNameIds = collect($usages)->filter(fn ($u) => empty($u['id']))
+            ->pluck('taxon_name_id')->map(fn ($v) => (int) $v)->unique();
+        if ($newTaxonNameIds->isNotEmpty()
+            && TaxonName::whereIn('id', $newTaxonNameIds)->count() !== $newTaxonNameIds->count()) {
+            return response()->json([
+                'message' => '學名不存在',
+                'errors' => ['taxon_name_id' => ['common.notExists']],
+            ], 422);
+        }
+
+        // 送來的既有 usage id 必須屬於此名錄
+        $usageIds = collect($usages)->pluck('id')->filter()->map(fn ($id) => (int) $id)->unique();
+        if ($usageIds->isNotEmpty()) {
+            $ownedCount = MyNamespaceUsage::where('namespace_id', $namespaceId)->whereIn('id', $usageIds)->count();
+            if ($ownedCount !== $usageIds->count()) {
+                return response()->json([
+                    'message' => '學名使用不屬於此名錄',
+                    'errors' => ['id' => ['usage.notInNamespace']],
+                ], 422);
+            }
+        }
 
         DB::beginTransaction();
 
         $namespace = MyNamespace::find($namespaceId);
 
-        if (!$namespace) {
-            return response()->setStatusCode(404);
-        }
-
         try {
             $namespace->touch();
 
             $group = 0;
+            // 組內序號：reference_usages.order 是 tinyint unsigned（上限 255），
+            // 不能用整份清單的序號；與 Excel 匯入相同，每組從 0 重新計算
+            $orderInGroup = 0;
             foreach ($usages as $index => $usage) {
 
-                if ($index === 0 && isset($usage['is_deleted']) && $usage['is_deleted'] === false && $usage['is_title'] === false && $usage['status'] !== 'accepted' ) {
+                if ($index === 0 && isset($usage['is_deleted']) && $usage['is_deleted'] === false && ($usage['is_title'] ?? false) === false && $usage['status'] !== 'accepted' ) {
+                    DB::rollBack();
                     return response()->json([
                         'message' => '第一筆必須為 accepted'
                     ], 422);
@@ -431,6 +493,9 @@ class MyNamespaceUsageController extends Controller
 
                 if (!$usage['is_indent']) {
                     $group += 1;
+                    $orderInGroup = 0;
+                } else {
+                    $orderInGroup += 1;
                 }
  
                 // 這裡是在介面上移動學名卡片的縮排
@@ -498,7 +563,7 @@ class MyNamespaceUsageController extends Controller
                 }
 
                 $currentUsage->group = $group;
-                $currentUsage->order = $index;
+                $currentUsage->order = $orderInGroup;
 
                 $currentUsage->is_title = $isTitle;
                 $currentUsage->is_indent = (bool) $usage['is_indent'];
@@ -506,8 +571,10 @@ class MyNamespaceUsageController extends Controller
             }
 
             DB::commit();
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollBack();
+            Log::error('[namespace usage store]', ['namespace_id' => $namespaceId, 'exception' => $e]);
+            return response()->json(['message' => '儲存失敗'], 500);
         }
 
 
@@ -568,7 +635,11 @@ class MyNamespaceUsageController extends Controller
         $tmpChecklistId = $request->get('tmp_checklist_id');
 
         $request->validate([
-            'title' => 'required',
+            'title' => 'required|string|max:255',
+            'tmp_checklist_id' => 'required|integer',
+            'references' => 'nullable|array',
+            'references.*' => 'integer',
+            'method' => 'nullable|integer',
         ]);
 
         # 從 tmp_checklist_usages抓資料
@@ -613,7 +684,7 @@ class MyNamespaceUsageController extends Controller
             }
 
             $importLog->filter_method = $filter_method;
-            $refs = $request->get('references');
+            $refs = $request->get('references') ?? [];
             $importLog->included_references = implode(',', $refs);
             $importLog->save();
 
@@ -677,8 +748,8 @@ class MyNamespaceUsageController extends Controller
                 'data' =>  $namespace->id,
             ]);
 
-        } catch (\Exception $e) {
-            Log::info($e);
+        } catch (\Throwable $e) {
+            Log::error('[import checklist]', ['exception' => $e]);
 
             DB::rollBack();
 
@@ -692,8 +763,15 @@ class MyNamespaceUsageController extends Controller
 
     public function clearChecklist(Request $request)
     {
+        $request->validate(['tmp_checklist_id' => 'nullable|integer']);
+
+        // 關閉視窗時前端可能還沒有 tmp_checklist_id，沒有就不用清
         $tmpChecklistId = $request->get('tmp_checklist_id');
-        TmpNamespaceUsage::where('tmp_checklist_id', $tmpChecklistId)->delete();
+        if ($tmpChecklistId) {
+            TmpNamespaceUsage::where('tmp_checklist_id', $tmpChecklistId)->delete();
+        }
+
+        return response([]);
     }
 
     public function clear(Request $request, $namespaceId)
@@ -1009,7 +1087,12 @@ class MyNamespaceUsageController extends Controller
             $log = ImportLog::where('id', $importLogId)
                 ->where('user_id', $request->user()->id)
                 ->where('type', 'namespace_usage')
-                ->firstOrFail();
+                ->where('context->namespace_id', (int) $namespaceId)
+                ->first();
+
+            if (!$log) {
+                return response()->json(['message' => '找不到此匯入紀錄'], 404);
+            }
 
             if ($log->status !== 'awaiting_names') {
                 return response(['finished' => true]);
@@ -1154,8 +1237,9 @@ class MyNamespaceUsageController extends Controller
             CreateNamesAndImportUsagesFromAiJob::dispatch($log->id);
 
             return response()->json(['success' => true, 'log_id' => $log->id]);
-        } catch (\Exception $e) {
-            return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
+        } catch (\Throwable $e) {
+            Log::error('[add name and usage]', ['namespace_id' => $namespaceId, 'exception' => $e]);
+            return response()->json(['success' => false, 'message' => '處理失敗'], 500);
         }
     }
 
@@ -1175,11 +1259,17 @@ class MyNamespaceUsageController extends Controller
 
     private function addNameAndUsageFromExcel(Request $request, $namespaceId, int $importLogId)
     {
+        $log = ImportLog::where('id', $importLogId)
+            ->where('user_id', $request->user()->id)
+            ->where('type', 'namespace_usage')
+            ->where('context->namespace_id', (int) $namespaceId)
+            ->first();
+
+        if (!$log) {
+            return response()->json(['success' => false, 'message' => '找不到此匯入紀錄'], 404);
+        }
+
         try {
-            $log = ImportLog::where('id', $importLogId)
-                ->where('user_id', $request->user()->id)
-                ->where('type', 'namespace_usage')
-                ->firstOrFail();
 
             // 防重複送出：只有等待補學名的狀態才能送（舊分頁 / 上一頁快取的頁面再按送出會被擋）
             if ($log->status !== 'awaiting_names') {
@@ -1229,8 +1319,9 @@ class MyNamespaceUsageController extends Controller
             CreateNamesForNamespaceUsageJob::dispatch($log->id);
 
             return response()->json(['success' => true]);
-        } catch (\Exception $e) {
-            return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
+        } catch (\Throwable $e) {
+            Log::error('[add name and usage]', ['namespace_id' => $namespaceId, 'exception' => $e]);
+            return response()->json(['success' => false, 'message' => '處理失敗'], 500);
         }
     }
 }

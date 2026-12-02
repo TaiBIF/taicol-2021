@@ -41,6 +41,7 @@ class Kernel extends HttpKernel
         ],
 
         'api' => [
+            \App\Http\Middleware\ForceJsonResponse::class,
             EnsureFrontendRequestsAreStateful::class,
             // 每分鐘上限由 config('app.api_rate_limit') 決定（RouteServiceProvider 定義）
             'throttle:api',
@@ -59,6 +60,7 @@ class Kernel extends HttpKernel
         'auth' => \App\Http\Middleware\Authenticate::class,
         'auth.basic' => \Illuminate\Auth\Middleware\AuthenticateWithBasicAuth::class,
         'auth.admin' =>  \App\Http\Middleware\AdminRoutes::class,
+        'namespace.owner' => \App\Http\Middleware\EnsureNamespaceOwner::class,
         'bindings' => \Illuminate\Routing\Middleware\SubstituteBindings::class,
         'cache.headers' => \Illuminate\Http\Middleware\SetCacheHeaders::class,
         'can' => \Illuminate\Auth\Middleware\Authorize::class,

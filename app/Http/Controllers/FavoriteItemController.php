@@ -131,6 +131,11 @@ class FavoriteItemController extends Controller
 
     public function store(Request $request, $folderId)
     {
+        $request->validate([
+            'type' => 'required|integer|in:' . implode(',', $this->validTypes),
+            'id' => 'required|integer|min:1',
+        ]);
+
         $userId = Auth::user()->id;
 
         $folder = FavoriteFolder::where('id', $folderId)
