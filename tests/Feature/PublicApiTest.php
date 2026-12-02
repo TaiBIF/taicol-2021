@@ -82,8 +82,9 @@ class PublicApiTest extends TestCase
         $this->getJson("/api/persons/{$person->id}/references")->assertOk();
     }
 
-    public function test_namespace_list_without_login(): void
+    public function test_namespace_list_requires_biota_token(): void
     {
-        $this->getJson('/api/user/namespace')->assertOk()->assertJson(['namespaces' => []]);
+        // 12/2 起需帶 BIOTA_TOKEN（並行項目 S3b），細項見 WriteSafety\PersonalDataValidationTest
+        $this->getJson('/api/user/namespace')->assertStatus(403);
     }
 }
