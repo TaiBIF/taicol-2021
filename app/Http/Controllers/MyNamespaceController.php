@@ -48,14 +48,7 @@ class MyNamespaceController extends Controller
             'usages.taxonName.originalTaxonName.exAuthors',
         ])->find($id);
 
-        if (!$namespace) {
-            return response()->json([], 404);
-        }
-
-        if ($namespace->user_id !== $request->user()->id) {
-            return response()->json([], 401);
-        }
-
+        // 擁有者與是否存在已由 namespace.owner middleware 檢查
         return response()->json(MyNamespaceCollection::collection([$namespace])->first());
     }
 
@@ -65,11 +58,7 @@ class MyNamespaceController extends Controller
             'title' => 'required',
         ]);
 
-        $namespace = MyNamespace::find($id);
-
-        if ($namespace->user_id !== $request->user()->id) {
-            return response()->json([], 401);
-        }
+        $namespace = MyNamespace::find($id); // 擁有者已由 namespace.owner middleware 檢查
 
         $namespace->title = $request->get('title');
         $namespace->save();
@@ -104,8 +93,20 @@ class MyNamespaceController extends Controller
 
     public function import(Request $request, $referenceId) // 異名表匯入
     {
+        $request->validate([
+            'ids' => 'required|array|min:1',
+            'ids.*' => 'integer',
+        ]);
 
-         $namespaceIds = $request->get('ids');
+        $namespaceIds = array_values(array_unique(array_map('intval', $request->get('ids'))));
+
+        // 只能匯入自己的名錄
+        $ownedCount = MyNamespace::whereIn('id', $namespaceIds)
+            ->where('user_id', $request->user()->id)
+            ->count();
+        if ($ownedCount !== count($namespaceIds)) {
+            return response()->json(['message' => '沒有權限'], 403);
+        }
 
         // 從「匯入綁定文獻」匯入的
         $fromBindReference = !$request->get('from_reference_page');

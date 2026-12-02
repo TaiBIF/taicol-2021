@@ -80,8 +80,12 @@ class FavoriteFolderController extends Controller
 
         $folder = FavoriteFolder::find($id);
 
-        if ($folder->user_id !== $request->user()->id) {
-            return response()->json([], 401);
+        if (!$folder) {
+            return response()->json(['message' => '找不到此資料夾'], 404);
+        }
+
+        if ((int) $folder->user_id !== (int) $request->user()->id) {
+            return response()->json(['message' => '沒有權限'], 403);
         }
 
         $folder->title = $request->get('title');

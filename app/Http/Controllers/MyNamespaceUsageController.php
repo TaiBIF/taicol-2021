@@ -53,12 +53,8 @@ class MyNamespaceUsageController extends Controller
 
     public function index(Request $request, $namespaceId)
     {
+        // 擁有者與是否存在已由 namespace.owner middleware 檢查（先於補學名頁判斷）
         $namespace = MyNamespace::find($namespaceId);
-
-        // 先檢查權限，再判斷是否導去補學名頁（避免非擁有者也被導向）
-        if (!$namespace || $namespace->user_id !== $request->user()->id) {
-            return response()->json([], 401);
-        }
 
         // 判斷從ai匯入的話是不是有需要新增的學名
         $hasUnmatchedNames = ImportAiLog::where('import_to_id', $namespaceId)
@@ -116,6 +112,10 @@ class MyNamespaceUsageController extends Controller
             ->where('namespace_id', $namespaceId)
             ->where('id', $usageId)
             ->first();
+
+        if (!$usage) {
+            return response()->json(['message' => '找不到此學名使用'], 404);
+        }
 
         $accepted = MyNamespaceUsage::with([
             'parent',
@@ -188,6 +188,12 @@ class MyNamespaceUsageController extends Controller
 
     public function update(Request $request, $namespaceId, $usageId)
     {
+        // usage 必須屬於此名錄（名錄擁有者已由 namespace.owner middleware 檢查）
+        $originUsage = MyNamespaceUsage::where('namespace_id', $namespaceId)->find($usageId);
+        if (!$originUsage) {
+            return response()->json(['message' => '找不到此學名使用'], 404);
+        }
+
         $taxonNameId = $request->get('taxon_name_id');
 
         $typeSpecimens = $request->get('type_specimens');
@@ -266,7 +272,6 @@ class MyNamespaceUsageController extends Controller
 
         $usage = $request->all();
 
-        $originUsage = MyNamespaceUsage::find($usageId);
         $firstUsage = $namespace->usages()->orderBy('group')->orderBy('order')->first();
 
         if ($firstUsage->id === $originUsage->id && $usage['status'] !== 'accepted') {
@@ -407,13 +412,21 @@ class MyNamespaceUsageController extends Controller
             'required_without' => '必填',
         ]);
 
+        // 送來的既有 usage id 必須屬於此名錄
+        $usageIds = collect($usages)->pluck('id')->filter()->map(fn ($id) => (int) $id)->unique();
+        if ($usageIds->isNotEmpty()) {
+            $ownedCount = MyNamespaceUsage::where('namespace_id', $namespaceId)->whereIn('id', $usageIds)->count();
+            if ($ownedCount !== $usageIds->count()) {
+                return response()->json([
+                    'message' => '學名使用不屬於此名錄',
+                    'errors' => ['id' => ['usage.notInNamespace']],
+                ], 422);
+            }
+        }
+
         DB::beginTransaction();
 
         $namespace = MyNamespace::find($namespaceId);
-
-        if (!$namespace) {
-            return response()->setStatusCode(404);
-        }
 
         try {
             $namespace->touch();
@@ -1007,7 +1020,12 @@ class MyNamespaceUsageController extends Controller
             $log = ImportLog::where('id', $importLogId)
                 ->where('user_id', $request->user()->id)
                 ->where('type', 'namespace_usage')
-                ->firstOrFail();
+                ->where('context->namespace_id', (int) $namespaceId)
+                ->first();
+
+            if (!$log) {
+                return response()->json(['message' => '找不到此匯入紀錄'], 404);
+            }
 
             if ($log->status !== 'awaiting_names') {
                 return response(['finished' => true]);
@@ -1173,11 +1191,17 @@ class MyNamespaceUsageController extends Controller
 
     private function addNameAndUsageFromExcel(Request $request, $namespaceId, int $importLogId)
     {
+        $log = ImportLog::where('id', $importLogId)
+            ->where('user_id', $request->user()->id)
+            ->where('type', 'namespace_usage')
+            ->where('context->namespace_id', (int) $namespaceId)
+            ->first();
+
+        if (!$log) {
+            return response()->json(['success' => false, 'message' => '找不到此匯入紀錄'], 404);
+        }
+
         try {
-            $log = ImportLog::where('id', $importLogId)
-                ->where('user_id', $request->user()->id)
-                ->where('type', 'namespace_usage')
-                ->firstOrFail();
 
             // 防重複送出：只有等待補學名的狀態才能送（舊分頁 / 上一頁快取的頁面再按送出會被擋）
             if ($log->status !== 'awaiting_names') {

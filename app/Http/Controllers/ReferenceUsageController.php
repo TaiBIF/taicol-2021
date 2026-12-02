@@ -135,6 +135,12 @@ class ReferenceUsageController extends Controller
 
     public function update(Request $request, $id, $usageId)
     {
+        // usage 必須屬於此文獻
+        $originUsage = ReferenceUsage::where('reference_id', $id)->find($usageId);
+        if (!$originUsage) {
+            return response()->json(['message' => '找不到此學名使用'], 404);
+        }
+
         $taxonNameId = $request->get('taxon_name_id');
 
         $status = $request->get('status');
@@ -222,8 +228,6 @@ class ReferenceUsageController extends Controller
 
         $record_cols = ['accepted_taxon_name_id','parent_taxon_name_id','status',
         'custom_name_remark','type_specimens','per_usages','is_indent','is_title'];
-
-        $originUsage = ReferenceUsage::find($usageId);
 
         if (isset($usage['properties']['common_names'])){
 
@@ -440,13 +444,25 @@ class ReferenceUsageController extends Controller
             'required_without' => '必填',
         ]);
 
-        DB::beginTransaction();
+        // 送來的既有 usage id 必須屬於此文獻
+        $usageIds = collect($usages)->pluck('id')->filter()->map(fn ($usageId) => (int) $usageId)->unique();
+        if ($usageIds->isNotEmpty()) {
+            $ownedCount = ReferenceUsage::where('reference_id', $id)->whereIn('id', $usageIds)->count();
+            if ($ownedCount !== $usageIds->count()) {
+                return response()->json([
+                    'message' => '學名使用不屬於此文獻',
+                    'errors' => ['id' => ['usage.notInReference']],
+                ], 422);
+            }
+        }
 
         $reference = Reference::find($id);
 
         if (!$reference) {
-            return response()->setStatusCode(404);
+            return response()->json(['message' => '找不到此文獻'], 404);
         }
+
+        DB::beginTransaction();
 
         try {
             $reference->touch();
