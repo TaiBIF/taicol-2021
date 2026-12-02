@@ -477,6 +477,9 @@ class MyNamespaceUsageController extends Controller
             $namespace->touch();
 
             $group = 0;
+            // 組內序號：reference_usages.order 是 tinyint unsigned（上限 255），
+            // 不能用整份清單的序號；與 Excel 匯入相同，每組從 0 重新計算
+            $orderInGroup = 0;
             foreach ($usages as $index => $usage) {
 
                 if ($index === 0 && isset($usage['is_deleted']) && $usage['is_deleted'] === false && ($usage['is_title'] ?? false) === false && $usage['status'] !== 'accepted' ) {
@@ -490,6 +493,9 @@ class MyNamespaceUsageController extends Controller
 
                 if (!$usage['is_indent']) {
                     $group += 1;
+                    $orderInGroup = 0;
+                } else {
+                    $orderInGroup += 1;
                 }
  
                 // 這裡是在介面上移動學名卡片的縮排
@@ -557,7 +563,7 @@ class MyNamespaceUsageController extends Controller
                 }
 
                 $currentUsage->group = $group;
-                $currentUsage->order = $index;
+                $currentUsage->order = $orderInGroup;
 
                 $currentUsage->is_title = $isTitle;
                 $currentUsage->is_indent = (bool) $usage['is_indent'];

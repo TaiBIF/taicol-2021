@@ -376,7 +376,10 @@ export default {
             // 除非有相同的name
             let accepted_usages_2 = now_usages.filter(item => item.taxonName.name === usage.taxonName.name && item.status === 'accepted' && item.isTitle === false).length
 
-            if (accepted_usages == 0 && accepted_usages_2 == 0){
+            // 整組都是標題列時不檢查接受名（標題不是分類群）
+            const isTitleOnlyGroup = now_usages.filter(item => item.group === usage.group).every(item => item.isTitle === true);
+
+            if (!isTitleOnlyGroup && accepted_usages == 0 && accepted_usages_2 == 0){
                 console.log(usage.taxonName.name, ': 同一個分類群裡面沒有任何接受名')
                 return true;
             }
@@ -454,28 +457,53 @@ export default {
 
             return false;
         },
-        isNotAllowedUsage(usage, index){
+        // 回傳這筆 usage 的問題類型（同一組只會以組內第一筆學名代表），由呼叫端彙整後一次提示
+        getNotAllowedReasons(usage){
 
-            let now_usages = this.usages;
+            const now_usages = this.usages.filter(item => item.isDeleted !== true);
+            const sameGroup = now_usages.filter(item => item.group === usage.group);
+            const groupName = sameGroup[0]?.taxonName?.name ?? usage.taxonName?.name ?? '';
+            const reasons = [];
 
-            // # 1. 同一個分類群有一個以上的接受名 -> 感覺在介面上不會出現
-            if (now_usages.filter(item => item.group === usage.group && item.status === 'accepted' && item.isTitle === false).length > 1){                
-                openNotify('發生錯誤，同一個分類群有一個以上的接受名', 'is-danger');
+            // 整組都是標題列時不檢查接受名（標題不是分類群）
+            const isTitleOnlyGroup = sameGroup.every(item => item.isTitle === true);
+
+            // # 1. 同一個分類群有一個以上的接受名
+            if (!isTitleOnlyGroup && sameGroup.filter(item => item.status === 'accepted' && item.isTitle === false).length > 1){
+                reasons.push({ message: '發生錯誤，同一個分類群有一個以上的接受名', name: groupName });
             }
 
-            let accepted_usages = now_usages.filter(item => item.group === usage.group && item.status === 'accepted' && item.isTitle === false).length
+            const accepted_usages = sameGroup.filter(item => item.status === 'accepted' && item.isTitle === false).length;
             // 除非有相同的name
-            let accepted_usages_2 = now_usages.filter(item => item.taxonName.name === usage.taxonName.name && item.status === 'accepted' && item.isTitle === false).length
+            const accepted_usages_2 = now_usages.filter(item => item.taxonName.name === usage.taxonName.name && item.status === 'accepted' && item.isTitle === false).length;
 
-            if (accepted_usages == 0 && accepted_usages_2 == 0){
-                openNotify('發生錯誤，同一個分類群裡面沒有任何接受名', 'is-danger');
+            if (!isTitleOnlyGroup && accepted_usages == 0 && accepted_usages_2 == 0){
+                reasons.push({ message: '發生錯誤，同一個分類群裡面沒有任何接受名', name: groupName });
             }
 
             // # 3. isTitle=true，status=not-accepted
             if (usage.isTitle === true && usage.status == 'not-accepted') {
-                openNotify('發生錯誤，非接受名不得設定為標題', 'is-danger');
+                reasons.push({ message: '發生錯誤，非接受名不得設定為標題', name: usage.taxonName?.name ?? '' });
             }
 
+            return reasons;
+        },
+        // 彙整所有 usage 的問題，同類問題只提示一次並列出是哪幾組
+        notifyNotAllowedUsages(){
+            const grouped = {};
+            this.usages.forEach((usage) => {
+                this.getNotAllowedReasons(usage).forEach(({ message, name }) => {
+                    grouped[message] = grouped[message] || new Set();
+                    grouped[message].add(name);
+                });
+            });
+
+            Object.entries(grouped).forEach(([message, names]) => {
+                const list = [...names];
+                const shown = list.slice(0, 5).join('、');
+                const more = list.length > 5 ? ` 等 ${list.length} 組` : '';
+                openNotify(`${message}：${shown}${more}`, 'is-danger');
+            });
         },
         loadConfigs() {
             const { id } = this.$route.params;
@@ -834,9 +862,7 @@ export default {
                     }                
                 } 
                 this.isLoading = false;
-                this.usages.forEach((usage, index) => {
-                    this.isNotAllowedUsage(usage, index)
-                })
+                this.notifyNotAllowedUsages();
 
 
 

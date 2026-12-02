@@ -200,11 +200,18 @@ class MyNamespaceController extends Controller
             $action_log_id = $log->id;
 
             $groupLast = $globalMaxGroup + 1;
+            $groupPositions = [];
             $groupUsages = $importUsages->groupBy('namespace_id');
 
             foreach ($groupUsages as $groupUsage) {
 
                 foreach ($groupUsage as $usage) {
+
+                    // 組內序號（reference_usages.order 上限 255；名錄的 order 可能是整份清單的序號）
+                    $positionKey = $usage->namespace_id . '|' . $usage->group;
+                    $positionInGroup = $groupPositions[$positionKey] = isset($groupPositions[$positionKey])
+                        ? $groupPositions[$positionKey] + 1
+                        : 0;
 
                     // 取得本次匯入分組中的有效名 ID
                     $acceptedTaxonNameId = $importUsages->where('status', 'accepted')
@@ -227,7 +234,7 @@ class MyNamespaceController extends Controller
                     } else {
                         // 建立新 Group
                         $targetGroup = $usage->group + $groupLast;
-                        $targetOrder = $usage->order;
+                        $targetOrder = $positionInGroup;
 
                         if ($acceptedTaxonNameId) {
                             $groupMap[$acceptedTaxonNameId] = [

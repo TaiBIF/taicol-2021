@@ -519,6 +519,9 @@ class ReferenceUsageController extends Controller
             $reference->touch();
 
             $group = 0;
+            // 組內序號：reference_usages.order 是 tinyint unsigned（上限 255），
+            // 不能用整份清單的序號；與 Excel 匯入相同，每組從 0 重新計算
+            $orderInGroup = 0;
             foreach ($usages as $index => $usage) {
 
 
@@ -533,6 +536,9 @@ class ReferenceUsageController extends Controller
 
                 if (!$usage['is_indent']) {
                     $group += 1;
+                    $orderInGroup = 0;
+                } else {
+                    $orderInGroup += 1;
                 }
 
 
@@ -610,7 +616,7 @@ class ReferenceUsageController extends Controller
                 $currentUsage->accepted_taxon_name_id = $currentUsage->status === 'accepted' ? $currentUsage->taxon_name_id : $previousUsageId ?? null;
 
                 $currentUsage->group = $group;
-                $currentUsage->order = $index;
+                $currentUsage->order = $orderInGroup;
 
                 $currentUsage->is_title = $isTitle;
                 $currentUsage->is_indent = (bool) $usage['is_indent'];
