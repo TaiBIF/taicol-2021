@@ -48,28 +48,17 @@ class MyNamespaceController extends Controller
             'usages.taxonName.originalTaxonName.exAuthors',
         ])->find($id);
 
-        if (!$namespace) {
-            return response()->json([], 404);
-        }
-
-        if ($namespace->user_id !== $request->user()->id) {
-            return response()->json([], 401);
-        }
-
+        // 擁有者與是否存在已由 namespace.owner middleware 檢查
         return response()->json(MyNamespaceCollection::collection([$namespace])->first());
     }
 
     public function update(Request $request, $id)
     {
         $request->validate([
-            'title' => 'required',
+            'title' => 'required|string|max:255',
         ]);
 
-        $namespace = MyNamespace::find($id);
-
-        if ($namespace->user_id !== $request->user()->id) {
-            return response()->json([], 401);
-        }
+        $namespace = MyNamespace::find($id); // 擁有者已由 namespace.owner middleware 檢查
 
         $namespace->title = $request->get('title');
         $namespace->save();
@@ -82,12 +71,13 @@ class MyNamespaceController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'title' => 'required',
+            'title' => 'required|string|max:255',
+            'type' => 'nullable|integer|in:' . MyNamespace::TYPE_TAXONOMIC_RESEARCH . ',' . MyNamespace::TYPE_SIMPLE,
         ]);
 
         $namespace = new MyNamespace();
         $namespace->title = $request->get('title');
-        $namespace->type = $request->get('type');
+        $namespace->type = (int) $request->get('type', MyNamespace::TYPE_TAXONOMIC_RESEARCH);
 
         $request->user()->namespaces()->save($namespace);
 
@@ -104,8 +94,26 @@ class MyNamespaceController extends Controller
 
     public function import(Request $request, $referenceId) // 異名表匯入
     {
+        $request->validate([
+            'ids' => 'required|array|min:1',
+            'ids.*' => 'integer',
+            'note' => 'nullable|string|max:65535',
+        ]);
 
-         $namespaceIds = $request->get('ids');
+        $namespaceIds = array_values(array_unique(array_map('intval', $request->get('ids'))));
+
+        // 只能匯入自己的名錄
+        $ownedCount = MyNamespace::whereIn('id', $namespaceIds)
+            ->where('user_id', $request->user()->id)
+            ->count();
+        if ($ownedCount !== count($namespaceIds)) {
+            return response()->json(['message' => '沒有權限'], 403);
+        }
+
+        $reference = Reference::with('usages')->find($referenceId);
+        if (!$reference) {
+            return response()->json(['message' => '找不到此文獻'], 404);
+        }
 
         // 從「匯入綁定文獻」匯入的
         $fromBindReference = !$request->get('from_reference_page');
@@ -144,8 +152,6 @@ class MyNamespaceController extends Controller
             ->orderBy('group')
             ->orderBy('order')
             ->get();
-
-        $reference = Reference::with('usages')->find($referenceId);
 
         // --- 1. 預載入：減少資料庫查詢次數 ---
         $existingUsages = ReferenceUsage::where('reference_id', $referenceId)
@@ -194,11 +200,18 @@ class MyNamespaceController extends Controller
             $action_log_id = $log->id;
 
             $groupLast = $globalMaxGroup + 1;
+            $groupPositions = [];
             $groupUsages = $importUsages->groupBy('namespace_id');
 
             foreach ($groupUsages as $groupUsage) {
 
                 foreach ($groupUsage as $usage) {
+
+                    // 組內序號（reference_usages.order 上限 255；名錄的 order 可能是整份清單的序號）
+                    $positionKey = $usage->namespace_id . '|' . $usage->group;
+                    $positionInGroup = $groupPositions[$positionKey] = isset($groupPositions[$positionKey])
+                        ? $groupPositions[$positionKey] + 1
+                        : 0;
 
                     // 取得本次匯入分組中的有效名 ID
                     $acceptedTaxonNameId = $importUsages->where('status', 'accepted')
@@ -221,7 +234,7 @@ class MyNamespaceController extends Controller
                     } else {
                         // 建立新 Group
                         $targetGroup = $usage->group + $groupLast;
-                        $targetOrder = $usage->order;
+                        $targetOrder = $positionInGroup;
 
                         if ($acceptedTaxonNameId) {
                             $groupMap[$acceptedTaxonNameId] = [
@@ -336,9 +349,10 @@ class MyNamespaceController extends Controller
 
             return response()->json($response);
 
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollback();
-            dd($e->getMessage());
+            Log::error('[namespace import to reference]', ['reference_id' => $referenceId, 'exception' => $e]);
+            return response()->json(['message' => '匯入失敗'], 500);
         }
     }
 }

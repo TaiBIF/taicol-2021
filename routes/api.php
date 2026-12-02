@@ -61,9 +61,9 @@ Route::get('/biota', 'MyNamespaceUsageController@biota');
 // 更新服務通知（job blocked／failed），用 X-Notify-Token 驗證，不走登入
 Route::post('/update-service/notify', 'UpdateServiceController@notify');
 
-Route::get('/export/namespaces/{id}/usages', 'MyNamespaceUsageController@export');
 
-Route::middleware('auth:sanctum')->group(function () {
+// 寫入頻率限制 api-write 只計 POST/PUT/DELETE（RouteServiceProvider）
+Route::middleware(['auth:sanctum', 'throttle:api-write'])->group(function () {
     Route::get('/user', 'UserController@index');
     Route::post('/logout', 'UserController@logout');
 
@@ -74,12 +74,13 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::get('/books', 'BookController@index');
 
-    Route::resource('references', 'ReferenceController')->except('index', 'show');
+    // 文獻、學名沒有 create / edit / destroy（皆軟刪除、前端無刪除），只保留有實作的方法
+    Route::resource('references', 'ReferenceController')->only('store', 'update');
     Route::get('references/{id}/info', 'ReferenceController@info');
     Route::post('/fetch/reference/ai', 'ReferenceController@fetchReferenceAi');
     Route::post('/fetch/reference/ai/bind', 'ReferenceController@bindReferenceAi');
 
-    Route::resource('taxon-names', 'TaxonNameController')->except('index', 'show');
+    Route::resource('taxon-names', 'TaxonNameController')->only('store', 'update');
     Route::get('taxon-names/{id}/info', 'TaxonNameController@info');
     Route::get('taxon-names/{id}/usage-info', 'TaxonNameController@usage_info');
 
@@ -93,23 +94,30 @@ Route::middleware('auth:sanctum')->group(function () {
     // 新增俗名
     Route::post('common-name', 'ReferenceUsageController@updateCommonName');
 
-    // 我的名錄
-    Route::resource('namespaces', 'MyNamespaceController');
+    // 我的名錄（個人資料：namespace.owner 檢查擁有者，不存在 404、非擁有者 403）
+    Route::resource('namespaces', 'MyNamespaceController')
+        ->only('index', 'show', 'store', 'update', 'destroy')
+        ->middleware('namespace.owner:namespace');
     Route::post('namespaces/import/{referenceId}', 'MyNamespaceController@import');
 
-    Route::get('namespaces/{namespaceId}/usages', 'MyNamespaceUsageController@index');
-    Route::post('namespaces/{namespaceId}/usages', 'MyNamespaceUsageController@store');
-    Route::get('namespaces/{namespaceId}/names', 'MyNamespaceUsageController@createName');
-    Route::post('namespaces/{namespaceId}/import/nameandusage', 'MyNamespaceUsageController@addNameAndUsage');
+    Route::middleware('namespace.owner:namespaceId')->group(function () {
+        Route::get('namespaces/{namespaceId}/usages', 'MyNamespaceUsageController@index');
+        Route::post('namespaces/{namespaceId}/usages', 'MyNamespaceUsageController@store');
+        Route::get('namespaces/{namespaceId}/names', 'MyNamespaceUsageController@createName');
+        Route::post('namespaces/{namespaceId}/import/nameandusage', 'MyNamespaceUsageController@addNameAndUsage');
 
-    Route::post('namespaces/{namespaceId}/clear', 'MyNamespaceUsageController@clear');
+        Route::post('namespaces/{namespaceId}/clear', 'MyNamespaceUsageController@clear');
 
+        Route::get('namespaces/{namespaceId}/usages/{usageId}', 'MyNamespaceUsageController@show');
+        Route::put('namespaces/{namespaceId}/usages/{usageId}', 'MyNamespaceUsageController@update');
+        Route::put('namespaces/{namespaceId}/usages-properties', 'MyNamespaceUsageController@updateUsageProperties');
+    });
 
-    Route::get('namespaces/{namespaceId}/usages/{usageId}', 'MyNamespaceUsageController@show');
-    Route::put('namespaces/{namespaceId}/usages/{usageId}', 'MyNamespaceUsageController@update');
-    Route::put('namespaces/{namespaceId}/usages-properties', 'MyNamespaceUsageController@updateUsageProperties');
-
-    Route::post('/import/namespaces/{id}/usages', 'MyNamespaceUsageController@import');
+    Route::post('/import/namespaces/{id}/usages', 'MyNamespaceUsageController@import')
+        ->middleware('namespace.owner:id');
+    // 匯出名錄（原本不用登入，任何人猜到 id 就能下載）
+    Route::get('/export/namespaces/{id}/usages', 'MyNamespaceUsageController@export')
+        ->middleware('namespace.owner:id');
     Route::get('/import/logs/latest', 'ImportLogController@latest');
     Route::get('/import/logs/{id}', 'ImportLogController@show');
     Route::post('/import/logs/{id}/dismiss', 'ImportLogController@dismiss');
@@ -149,9 +157,9 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/taxon-issues/update', 'TaxonIssueController@update');
     });
 
-    Route::resource('/favorite-folders', 'FavoriteFolderController');
+    Route::resource('/favorite-folders', 'FavoriteFolderController')->only('index', 'show', 'store', 'update');
 
     Route::get('/favorite-folders-status', 'FavoriteFolderController@getFolderWithItemStatus');
 
-    Route::resource('/favorite-folders/{folderId}/items', 'FavoriteItemController');
+    Route::resource('/favorite-folders/{folderId}/items', 'FavoriteItemController')->only('index', 'store', 'destroy');
 });

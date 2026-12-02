@@ -917,24 +917,25 @@ class TaxonNameController extends Controller
         ]);
     }
 
-    public function update(int $id, TaxonNameRequest $request)
+    public function update($id, TaxonNameRequest $request)
     {
-        $taxonName = TaxonName::find($id);
+        $taxonName = ctype_digit((string) $id) ? TaxonName::find((int) $id) : null;
 
         if (!$taxonName) {
-            return response([], 404);
+            return response()->json(['message' => '找不到此學名'], 404);
         }
+        $id = (int) $id;
 
         $taxonNameLogService = new TaxonNameLogService();
         $taxonNameLogService->initOriginData($taxonName);
 
         $nomenclatureId = $request->get('nomenclature_id');
         $rankId = $request->get('rank_id');
-        $authorIds = $request->get('authors', []);
-        $exAuthorIds = $request->get('ex_authors', []);
-        $usage = $request->get('usage');
+        $authorIds = $request->get('authors') ?? [];
+        $exAuthorIds = $request->get('ex_authors') ?? [];
+        $usage = $request->get('usage') ?? [];
         $referenceId = $usage['reference_id'] ?? null;
-        $name = trim(preg_replace('!\s+!', ' ', str_replace("\n", '', $request->get('name'))));
+        $name = trim(preg_replace('!\s+!', ' ', str_replace("\n", '', $request->get('name') ?? '')));
 
         $service = new TaxonNameService($taxonName);
 
@@ -1040,7 +1041,7 @@ class TaxonNameController extends Controller
         ],
             $authorIds,
             $exAuthorIds,
-            $request->get('usage', [])
+            $usage
         );
 
         $taxonNameLogService->saveUpdateLog($taxonName, $authorIds, $exAuthorIds);
@@ -1050,9 +1051,9 @@ class TaxonNameController extends Controller
         }
 
         if ($rankId == 47) {
-            TaicolApiService::updateName(['hybrid_name_id' => $id]);
+            TaicolApiService::updateName(['hybrid_name_id' => $id], silent: true);
         } else {
-            TaicolApiService::updateName(['name_id' => $id]);
+            TaicolApiService::updateName(['name_id' => $id], silent: true);
         }
 
         return response([
@@ -1067,10 +1068,10 @@ class TaxonNameController extends Controller
 
         $nomenclatureId = $request->get('nomenclature_id');
         $rankId = $request->get('rank_id');
-        $authorIds = $request->get('authors', []);
-        $usage = $request->get('usage');
+        $authorIds = $request->get('authors') ?? [];
+        $usage = $request->get('usage') ?? [];
         $referenceId = $usage['reference_id'] ?? null;
-        $name = trim(preg_replace('!\s+!', ' ', str_replace("\n", '', $request->get('name'))));
+        $name = trim(preg_replace('!\s+!', ' ', str_replace("\n", '', $request->get('name') ?? '')));
 
         if ($service->hasTaxonNameExist($nomenclatureId, $rankId, $name, $referenceId, $authorIds, true)) {
             return response([
@@ -1152,8 +1153,8 @@ class TaxonNameController extends Controller
             'from_import' => false,
         ],
             $authorIds,
-            $request->get('ex_authors', []),
-            $request->get('usage', []),
+            $request->get('ex_authors') ?? [],
+            $usage,
         );
 
         $service->saveToMyFavoriteItem();
@@ -1165,9 +1166,9 @@ class TaxonNameController extends Controller
         }
 
         if ($rankId == 47) {
-            TaicolApiService::updateName(['hybrid_name_id' => $taxonName->id]);
+            TaicolApiService::updateName(['hybrid_name_id' => $taxonName->id], silent: true);
         } else {
-            TaicolApiService::updateName(['name_id' => $taxonName->id]);
+            TaicolApiService::updateName(['name_id' => $taxonName->id], silent: true);
         }
 
         return response(TaxonNameCollection::collection([$taxonName])[0]);

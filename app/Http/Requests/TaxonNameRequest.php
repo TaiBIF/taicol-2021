@@ -21,7 +21,8 @@ class TaxonNameRequest extends FormRequest
 
         // 物種階層
         $speciesRank = Rank::where('key', 'species')->first();
-        $hybridParents = array_filter($this->get('hybrid_parents', []));
+        $hybridParents = $this->get('hybrid_parents', []);
+        $hybridParents = is_array($hybridParents) ? array_filter($hybridParents) : [];
         $id = $this->get('id');
 
         // 栽培植物（品種群 / 品種）
@@ -30,8 +31,19 @@ class TaxonNameRequest extends FormRequest
         return [
             'nomenclature_id' => 'required|integer|exists:nomenclatures,id',
             'rank_id' => 'required|integer|exists:ranks,id',
-            'authors' => 'exists:persons,id|array',
-            'ex_authors' => 'exists:persons,id|array',
+            'authors' => 'nullable|array|exists:persons,id',
+            'authors.*' => 'integer',
+            'ex_authors' => 'nullable|array|exists:persons,id',
+            'ex_authors.*' => 'integer',
+            // 長度上限依正式站 taxon_names 欄位設定，超過會被 DB 拒絕而回 500
+            'name' => 'nullable|string|max:255',
+            'formatted_authors' => 'nullable|string|max:255',
+            'note' => 'nullable|string|max:65535',
+            'is_publish' => 'nullable|boolean',
+            'kingdom_taxon_name_id' => 'nullable|integer|exists:taxon_names,id',
+            'usage' => 'nullable|array',
+            'usage.reference_id' => 'nullable|integer|exists:references,id',
+            'hybrid_parents_id' => 'nullable|array',
             'is_hybrid_formula' => 'boolean|',
             'original_taxon_name_id' => [
                 'nullable',
@@ -44,7 +56,7 @@ class TaxonNameRequest extends FormRequest
             ],
             'genus_taxon_name_id' => [
                 Rule::requiredIf(
-                    in_array($rank->id, [31, 32, 33]) && $nomenclature->group === 'plant'
+                    $rank && $nomenclature && in_array($rank->id, [31, 32, 33]) && $nomenclature->group === 'plant'
                 ),
             ],
             'cv_taxon_name_id' => [
@@ -69,6 +81,7 @@ class TaxonNameRequest extends FormRequest
                 Rule::requiredIf($isCultivar),
                 'nullable',
                 'string',
+                'max:255',
             ],
             'replacement_name' => [
                 'nullable',
@@ -115,18 +128,27 @@ class TaxonNameRequest extends FormRequest
                     if ($isCultivar) return false;
                     return $rank && $rank->order < $speciesRank->order;
                 }),
+                'nullable',
+                'string',
+                'max:255',
             ],
             'latin_genus' => [
                 Rule::requiredIf(function () use ($nomenclature, $rank, $speciesRank) {
-                    if ($nomenclature->group === 'virus') return false;
+                    if ($nomenclature?->group === 'virus') return false;
                     return $rank && $rank->order == $speciesRank->order;
                 }),
+                'nullable',
+                'string',
+                'max:255',
             ],
             'latin_s1' => [
                 Rule::requiredIf(function () use ($nomenclature, $rank, $speciesRank) {
-                    if ($nomenclature->group === 'virus') return false;
+                    if ($nomenclature?->group === 'virus') return false;
                     return $rank && $rank->order == $speciesRank->order;
                 }),
+                'nullable',
+                'string',
+                'max:255',
             ],
             'species_id' => [
                 Rule::requiredIf(function () use ($rank, $speciesRank, $isCultivar) {
@@ -137,7 +159,7 @@ class TaxonNameRequest extends FormRequest
                 'exists:taxon_names,id'
             ],
             'species_layers' => 'array',
-            'species_layers.*.latin_name' => 'required',
+            'species_layers.*.latin_name' => 'required|string|max:255',
             'species_layers.*.rank_abbreviation' => 'required|exists:ranks,abbreviation',
             'type_specimens' => 'array',
             'type_specimens.*.use' => 'required',
@@ -147,8 +169,8 @@ class TaxonNameRequest extends FormRequest
             'type_specimens.*.collectors' => 'array',
             'type_specimens.*.collectors.*.id' => 'exists:persons,id',
             'type_specimens.*.isotypes.*.herbarium' => 'required',
-            'publish_year' => 'nullable|integer|regex:/[1-2][0-9]{3}/',
-            'initial_year' => 'nullable|integer|regex:/[1-2][0-9]{3}/',
+            'publish_year' => 'nullable|integer|regex:/^[1-2][0-9]{3}$/',
+            'initial_year' => 'nullable|integer|regex:/^[1-2][0-9]{3}$/',
             'is_approved_list' => 'nullable|boolean',
 
             'usage.show_page' => [
@@ -176,6 +198,12 @@ class TaxonNameRequest extends FormRequest
             'required' => 'taxonName.required',
             'required_if' => 'taxonName.required_if',
             'required_without' => 'taxonName.required_without',
+            'max' => 'common.max',
+            'string' => 'common.invalid',
+            'array' => 'common.invalid',
+            'boolean' => 'common.invalid',
+            'exists' => 'common.notExists',
+            'regex' => 'common.invalid',
         ];
     }
 }
