@@ -98,7 +98,7 @@ class TaxonNameImportService
                     $count++;
                 }
                 DB::commit();
-            } catch (\Exception $e) {
+            } catch (\Throwable $e) { // TypeError 等 Error 也要 rollback，否則交易沒關、worker 後續工作都讀不到新資料
                 DB::rollBack();
                 throw new \Exception($e->getMessage());
             }
@@ -280,6 +280,15 @@ class TaxonNameImportService
             $this->addError($row, '雜交組合無法透過匯入新增，請改選其他階層或於新增學名頁面建立');
         }
 
+        // subgen. / sect. / subsect.：要能拆出屬名並找到屬
+        if ($nomenclature && $name && $rankId !== null && InfragenericName::applies($nomenclature, strtolower($rankString))) {
+            try {
+                InfragenericName::resolve($nomenclature, strtolower($rankString), $name);
+            } catch (\InvalidArgumentException $e) {
+                $this->addError($row, $e->getMessage());
+            }
+        }
+
         // 作者解析（內部會累積錯誤）
         $authors = $this->resolveAuthorsByField($row, 'name_author');
         $this->resolveAuthorsByField($row, 'name_exauthor');
@@ -357,9 +366,15 @@ class TaxonNameImportService
         $authors = $this->resolveAuthorsByField($row, 'name_author');
         $exAuthors = $this->resolveAuthorsByField($row, 'name_exauthor');
 
+        // subgen. / sect. / subsect.：連到屬，latin_name 只存自己的名稱（同新增學名頁）
+        $infrageneric = InfragenericName::applies($nomenclature, strtolower($rankString))
+            ? InfragenericName::resolve($nomenclature, strtolower($rankString), $name)
+            : null;
+
         $taxonName = $service->saveAll([
             'nomenclature_id' => $nomenclature,
             'rank_id' => $this->ranks[strtolower($rankString)]->id,
+            'genus_taxon_name_id' => $infrageneric['genus_taxon_name_id'] ?? null,
             'name' => $name,
             'formatted_authors' => $formattedAuthorsString,
             'original_taxon_name_id' => $originalTaxonName ? $originalTaxonName->id : null,
@@ -369,7 +384,7 @@ class TaxonNameImportService
             'note' => $note,
             'is_hybrid' => false,
             'latin_genus' => $latinGenus,
-            'latin_name' => $name,
+            'latin_name' => $infrageneric['latin_name'] ?? $name,
             'latin_s1' => $latinS1,
             'reference_name' => $referenceName,
             'species_id' => $species ? $species->id : null,

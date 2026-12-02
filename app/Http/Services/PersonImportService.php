@@ -245,7 +245,7 @@ class PersonImportService
                     $count++;
                 }
                 DB::commit();
-            } catch (\Exception $e) {
+            } catch (\Throwable $e) { // TypeError 等 Error 也要 rollback，否則交易沒關、worker 後續工作都讀不到新資料
                 DB::rollBack();
                 throw new \Exception($e->getMessage());
             }

@@ -87,6 +87,7 @@ class ImportNamespaceUsageJob implements ShouldQueue
             $sheet = $spreadsheet->getAllSheets()[0];
 
             $service = new UsageImportService($sheet, $namespaceId);
+            $service->setSelectedNames($log->context['selected_names'] ?? []);
 
             $log->update([
                 'status' => 'processing',
@@ -161,7 +162,7 @@ class ImportNamespaceUsageJob implements ShouldQueue
                 'processed_rows' => $count,
                 'success_count' => $count,
             ]);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) { // TypeError 等 Error 也要標記失敗，否則紀錄停在處理中
             $log->refresh();
 
             if ($log->cancel_requested_at) {
@@ -245,7 +246,7 @@ class ImportNamespaceUsageJob implements ShouldQueue
             }
         }
 
-        Mail::to(env('TAICOL_EMAIL', 'catalogueoflife.taiwan@gmail.com'))
+        Mail::to(config('services.taicol.email'))
             ->send(new Email(
                 '名錄 Usage Excel 匯入任務最終失敗：<br>' . nl2br($e->getMessage()),
                 'TaiCOL - 名錄匯入失敗',

@@ -233,6 +233,7 @@ export default defineComponent({
                 data: { ...formData.value, hasCheckedDuplicates },
             })
             .then(({ data }) => {
+                openNotify(app.$t(isEdit.value ? 'common.saveSuccess' : 'common.createSuccess'));
                 props.onAfterSubmit(data);
             })
             .catch(({ errors: errorMessages, status, message, data }) => {

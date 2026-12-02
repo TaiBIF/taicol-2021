@@ -203,6 +203,7 @@
 </template>
 <script>
 import draggable from 'vuedraggable';
+import Cookies from 'js-cookie';
 import TaxonNameSelect from '../components/selects/TaxonNameSelect.vue';
 import { openNotify } from '../utils';
 import AuthorName from '../components/AuthorName.vue';
@@ -453,28 +454,57 @@ export default {
 
             return false;
         },
-        isNotAllowedUsage(usage, index){
+        // 回傳這筆 usage 的問題類型（同一組只會以組內第一筆學名代表），由呼叫端彙整後一次提示
+        getNotAllowedReasons(usage){
 
-            let now_usages = this.usages;
+            const now_usages = this.usages.filter(item => item.isDeleted !== true);
+            const sameGroup = now_usages.filter(item => item.group === usage.group);
+            const groupName = sameGroup[0]?.taxonName?.name ?? usage.taxonName?.name ?? '';
+            const reasons = [];
 
-            // # 1. 同一個分類群有一個以上的接受名 -> 感覺在介面上不會出現
-            if (now_usages.filter(item => item.group === usage.group && item.status === 'accepted' && item.isTitle === false).length > 1){                
-                openNotify('發生錯誤，同一個分類群有一個以上的接受名', 'is-danger');
+            // # 1. 同一個分類群有一個以上的接受名
+            if (sameGroup.filter(item => item.status === 'accepted' && item.isTitle === false).length > 1){
+                reasons.push({ message: '發生錯誤，同一個分類群有一個以上的接受名', name: groupName });
             }
 
-            let accepted_usages = now_usages.filter(item => item.group === usage.group && item.status === 'accepted' && item.isTitle === false).length
+            const accepted_usages = sameGroup.filter(item => item.status === 'accepted' && item.isTitle === false).length;
             // 除非有相同的name
-            let accepted_usages_2 = now_usages.filter(item => item.taxonName.name === usage.taxonName.name && item.status === 'accepted' && item.isTitle === false).length
+            const accepted_usages_2 = now_usages.filter(item => item.taxonName.name === usage.taxonName.name && item.status === 'accepted' && item.isTitle === false).length;
 
             if (accepted_usages == 0 && accepted_usages_2 == 0){
-                openNotify('發生錯誤，同一個分類群裡面沒有任何接受名', 'is-danger');
+                // 整組只有標題列：標題必須是別處已有的有效學名（同「標題」按鈕的規則），訊息講清楚原因
+                const isTitleOnlyGroup = sameGroup.every(item => item.isTitle === true);
+                reasons.push({
+                    message: isTitleOnlyGroup
+                        ? '發生錯誤，唯一的有效學名不得為標題'
+                        : '發生錯誤，同一個分類群裡面沒有任何接受名',
+                    name: groupName,
+                });
             }
 
             // # 3. isTitle=true，status=not-accepted
             if (usage.isTitle === true && usage.status == 'not-accepted') {
-                openNotify('發生錯誤，非接受名不得設定為標題', 'is-danger');
+                reasons.push({ message: '發生錯誤，非接受名不得設定為標題', name: usage.taxonName?.name ?? '' });
             }
 
+            return reasons;
+        },
+        // 彙整所有 usage 的問題，同類問題只提示一次並列出是哪幾組
+        notifyNotAllowedUsages(){
+            const grouped = {};
+            this.usages.forEach((usage) => {
+                this.getNotAllowedReasons(usage).forEach(({ message, name }) => {
+                    grouped[message] = grouped[message] || new Set();
+                    grouped[message].add(name);
+                });
+            });
+
+            Object.entries(grouped).forEach(([message, names]) => {
+                const list = [...names];
+                const shown = list.slice(0, 5).join('、');
+                const more = list.length > 5 ? ` 等 ${list.length} 組` : '';
+                openNotify(`${message}：${shown}${more}`, 'is-danger');
+            });
         },
         loadConfigs() {
             const { id } = this.$route.params;
@@ -620,7 +650,10 @@ export default {
         },
         async onExportUsages(){
 
-            const response = await fetch(`/api/export/namespaces/${this.model.id}/usages`);
+            // 匯出需登入且只能匯出自己的名錄，用 fetch 下載檔案時要自己帶 token
+            const response = await fetch(`/api/export/namespaces/${this.model.id}/usages`, {
+                headers: { Authorization: `Bearer ${Cookies.get('taicol_tk')}` },
+            });
             const contentType = response.headers.get('content-type') || '';
             // 後端出錯時回傳的是 HTML / JSON 錯誤頁，不要存成 xlsx
             if (!response.ok || contentType.includes('text/html') || contentType.includes('application/json')) {
@@ -728,6 +761,7 @@ export default {
             )
                 .then(() => {
                     this.isLoading = false;
+                    openNotify(this.$t('common.saveSuccess'));
                     this.refresh();
                 })
                 .catch(() => {
@@ -829,9 +863,7 @@ export default {
                     }                
                 } 
                 this.isLoading = false;
-                this.usages.forEach((usage, index) => {
-                    this.isNotAllowedUsage(usage, index)
-                })
+                this.notifyNotAllowedUsages();
 
 
 

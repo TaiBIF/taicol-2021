@@ -1,6 +1,9 @@
 export default {
     // common
     'common.selfNotAllowed': 'Cannot be itself',
+    'common.max': 'Too long',
+    'common.invalid': 'Invalid format',
+    'common.notExists': 'Not found',
 
     // reference
     'reference.min': 'Required',

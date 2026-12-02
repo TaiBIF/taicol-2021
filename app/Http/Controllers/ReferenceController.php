@@ -133,12 +133,12 @@ class ReferenceController extends Controller
 
         $reference = Reference::with(['book', 'authors'])->find($id);
 
+        if (!$reference) {
+            return response()->json(['message' => '找不到此文獻'], 404);
+        }
+
         $referenceLogService = new ReferenceLogService();
         $referenceLogService->initOriginData($reference);
-
-        if (!$reference) {
-            return response([], 404);
-        }
 
         $authors = $request->get('authors');
         $authorsWithOrder = Person::whereIn('id', $authors)
@@ -243,14 +243,12 @@ class ReferenceController extends Controller
             $referenceLogService->saveUpdateLog($reference, $authors);
             DB::commit();
 
-            TaicolApiService::updateReference(['reference_id' => $id]);
+            TaicolApiService::updateReference(['reference_id' => $id], silent: true);
 
-        } catch (Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollback();
-            Log::error("[reference update]: {$e->getMessage()}");
-            return response([
-                'message' => $e->getMessage(),
-            ])->setStatusCode(500);
+            Log::error('[reference update]', ['id' => $id, 'exception' => $e]);
+            return response()->json(['message' => '儲存失敗'], 500);
         }
         return response(ReferenceCollection::collection([$reference])[0]);
     }
@@ -367,15 +365,12 @@ class ReferenceController extends Controller
             $logService->writeCreateLog(LogType::REFERENCE, $newReference->id);
             DB::commit();
 
-            TaicolApiService::updateReference(['reference_id' => $newReference->id]);
+            TaicolApiService::updateReference(['reference_id' => $newReference->id], silent: true);
 
-        } catch (Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollback();
-            Log::error("[reference store]: {$e->getMessage()}");
-            return response([
-                'message' => $e->getMessage(),
-                'file' => $e->getFile(),
-            ])->setStatusCode(500);
+            Log::error('[reference store]', ['exception' => $e]);
+            return response()->json(['message' => '儲存失敗'], 500);
         }
         return response(ReferenceCollection::collection([$newReference])[0]);
     }
@@ -613,7 +608,7 @@ class ReferenceController extends Controller
         try {
             // 呼叫 Python API
             try {
-                $response = Http::timeout(600)->post(env('TAICOL_AI_API_ROOT') . '/process-reference', [
+                $response = Http::timeout(600)->post(config('services.taicol_ai.root') . '/process-reference', [
                     'file_path' => $filePath
                 ]);
             } catch (ConnectionException $e) {

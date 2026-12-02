@@ -14,4 +14,4 @@ use Illuminate\Support\Facades\Route;
 */
 Route::get('/{any}', function () {
     return view('index');
-})->where('any', '.*');
+})->where('any', '^(?!api/).*$');  // 不含 api/：不存在的 API 路徑回 404，不回前端首頁

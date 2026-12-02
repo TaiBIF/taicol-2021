@@ -41,6 +41,12 @@ return [
 
     'debug' => (bool) env('APP_DEBUG', false),
 
+    // API 每分鐘請求上限（每個帳號或 IP）；正式站維持 60，測試站跑 E2E 時調高
+    'api_rate_limit' => (int) env('API_RATE_LIMIT', 60),
+
+    // 需登入的寫入請求每分鐘上限（每個帳號）；測試站跑 E2E 時調高
+    'api_write_rate_limit' => (int) env('API_WRITE_PER_MINUTE', 30),
+
     /*
     |--------------------------------------------------------------------------
     | Application URL

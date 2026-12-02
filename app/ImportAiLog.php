@@ -40,7 +40,8 @@ class ImportAiLog extends Model
     public function getDurationAttribute()
     {
         if ($this->started_at && $this->completed_at) {
-            return $this->completed_at->diffInSeconds($this->started_at);
+            // Carbon 3 起 diffIn* 會帶正負號並回傳 float：由開始算到完成，並轉成整數秒
+            return (int) $this->started_at->diffInSeconds($this->completed_at);
         }
         return null;
     }

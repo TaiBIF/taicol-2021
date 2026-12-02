@@ -1,16 +1,18 @@
 services:
   # 開發核心：直接跑 Artisan Serve
   app:
-    image: php:8.2-cli-alpine # 開發用 cli 版本即可，更輕量
+    # 開發用 cli 版本即可，更輕量；image / container / port 可由 .env 覆寫，讓升級用 worktree 與原本的開發環境並存
+    # 注意：image 名稱不可用 php:8.2-cli-alpine 這類官方名稱，否則 build 完會蓋掉本機的官方 image，下次 build 時 FROM 會拿到自己 build 過的版本
+    image: ${DEV_IMAGE:-taicol-nametool-dev:latest}
     build:
       context: ./docker/php
       dockerfile: Dockerfile
-    container_name: taicol-nametool-dev-app
+    container_name: ${DEV_PREFIX:-taicol-nametool-dev}-app
     volumes:
       - .:/var/www/html
     working_dir: /var/www/html
     ports:
-      - "8000:8000" # 將容器的 8000 對應到你電腦的 8000
+      - "${DEV_APP_PORT:-8000}:8000" # 將容器的 8000 對應到你電腦的 8000（預設 8000）
     command: php artisan serve --host=0.0.0.0 --port=8000
     depends_on:
       - redis
@@ -22,17 +24,17 @@ services:
 
   redis:
     image: redis:alpine
-    container_name: taicol-nametool-dev-redis
+    container_name: ${DEV_PREFIX:-taicol-nametool-dev}-redis
     ports:
-      - "6379:6379"
+      - "${DEV_REDIS_PORT:-6379}:6379"
     networks:
       - internal
   worker:
-      image: php:8.2-cli-alpine
+      image: ${DEV_IMAGE:-taicol-nametool-dev:latest}
       build:
         context: ./docker/php
         dockerfile: Dockerfile
-      container_name: taicol-nametool-dev-worker
+      container_name: ${DEV_PREFIX:-taicol-nametool-dev}-worker
       volumes:
         - .:/var/www/html
       working_dir: /var/www/html
@@ -42,6 +44,29 @@ services:
         - redis
       networks:
         - internal
+  # 測試 DB（PHPUnit 用）：只在 make test 時啟動（profile test），make dev-up 不會帶起來
+  # 資料放 tmpfs，每次重建都是乾淨的；啟動時自動匯入正式站 schema 與對照表
+  mysql-test:
+    image: mysql:8.0   # 與正式站同為 8.0（正式站 8.0.46）
+    container_name: ${DEV_PREFIX:-taicol-nametool-dev}-testdb
+    profiles: ["test"]
+    environment:
+      MYSQL_ROOT_PASSWORD: test
+      MYSQL_DATABASE: nametool_test
+    command: ["mysqld", "--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    tmpfs:
+      - /var/lib/mysql
+    volumes:
+      - ./database/schema/mysql-schema.sql:/docker-entrypoint-initdb.d/1-schema.sql:ro
+      - ./tests/fixtures/lookup.sql:/docker-entrypoint-initdb.d/2-lookup.sql:ro
+      - ./tests/fixtures/extra.sql:/docker-entrypoint-initdb.d/3-extra.sql:ro
+    healthcheck:
+      # 用 127.0.0.1：初始化匯入期間 mysqld 不開 TCP，匯入完才會變 healthy
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-ptest"]
+      interval: 2s
+      retries: 90
+    networks:
+      - internal
 networks:
   # 定義外部網路連結
   taicol-db:

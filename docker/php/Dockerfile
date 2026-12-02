@@ -1,4 +1,4 @@
-FROM php:8.2-cli-alpine
+FROM php:8.4-cli-alpine
 
 # 安裝必要擴展
 # 1. 加上 icu-dev (修復 IntlChar 報錯必備)
@@ -29,5 +29,8 @@ RUN pecl install redis \
 # 如果你需要處理圖片(Excel需求)，建議也把 gd 裝起來
 RUN docker-php-ext-configure gd --with-jpeg --with-webp \
     && docker-php-ext-install gd
+
+# 從官方 composer image 取得 composer 執行檔（容器內跑 composer）
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 WORKDIR /var/www/html

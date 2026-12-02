@@ -68,9 +68,9 @@ class TaxonNameAiImportService
             DB::commit();
 
             // 要commit之後才呼叫API
-            TaicolApiService::updateName(['min_taxon_name_id' => $min_taxon_name_id]);
+            TaicolApiService::updateName(['min_taxon_name_id' => $min_taxon_name_id], silent: true);
 
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) { // TypeError 等 Error 也要 rollback，否則交易沒關、worker 後續工作都讀不到新資料
             DB::rollBack();
             throw $e;
         }
@@ -112,6 +112,15 @@ class TaxonNameAiImportService
             // 雜交組合需要指定雜交親本，匯入無法建立
             if ($rankString === 'hybrid-formula') {
                 $this->throwError($arrayIndex, '雜交組合無法透過匯入新增，請改選其他階層或於新增學名頁面建立');
+            }
+
+            // subgen. / sect. / subsect.：要能拆出屬名並找到屬
+            if (InfragenericName::applies($nomenclature, $rankString)) {
+                try {
+                    InfragenericName::resolve($nomenclature, $rankString, $name);
+                } catch (\InvalidArgumentException $e) {
+                    $this->throwError($arrayIndex, $e->getMessage());
+                }
             }
 
             $authors = $this->findPersonsByString($arrayIndex, $authorsString);
@@ -204,9 +213,15 @@ class TaxonNameAiImportService
         $authors = $this->findPersonsByString($arrayIndex, $authorsString);
         $exAuthors = $this->findPersonsByString($arrayIndex, $exAuthorsString);
 
+        // subgen. / sect. / subsect.：連到屬，latin_name 只存自己的名稱（同新增學名頁）
+        $infrageneric = InfragenericName::applies($nomenclature, $rankString)
+            ? InfragenericName::resolve($nomenclature, $rankString, $name)
+            : null;
+
         $taxonName = $service->saveAll([
             'nomenclature_id' => $nomenclature,
             'rank_id' => $this->ranks[strtolower($rankString)]->id,
+            'genus_taxon_name_id' => $infrageneric['genus_taxon_name_id'] ?? null,
             'name' => $name,
             'formatted_authors' => $formattedAuthorsString,
             'original_taxon_name_id' => $originalTaxonName ? $originalTaxonName->id : null,
@@ -216,7 +231,7 @@ class TaxonNameAiImportService
             'note' => $note,
             'is_hybrid' => $scientificName['is_hybrid'] ?? false,
             'latin_genus' => $latinGenus,
-            'latin_name' => $name,
+            'latin_name' => $infrageneric['latin_name'] ?? $name,
             'latin_s1' => $latinS1,
             'reference_name' => $referenceName,
             'species_id' => $species ? $species->id : null,

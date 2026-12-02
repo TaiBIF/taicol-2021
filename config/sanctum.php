@@ -26,7 +26,8 @@ return [
     |
     */
 
-    'expiration' => null,
+    // token 有效期限（分鐘），預設 7 天；過期後 API 回 401，前端會導回登入
+    'expiration' => (int) env('SANCTUM_EXPIRATION', 10080) ?: null,
 
     /*
     |--------------------------------------------------------------------------
@@ -40,8 +41,9 @@ return [
     */
 
     'middleware' => [
-        'verify_csrf_token' => App\Http\Middleware\VerifyCsrfToken::class,
+        'authenticate_session' => Laravel\Sanctum\Http\Middleware\AuthenticateSession::class,
         'encrypt_cookies' => App\Http\Middleware\EncryptCookies::class,
+        'validate_csrf_token' => App\Http\Middleware\VerifyCsrfToken::class,
     ],
 
 ];

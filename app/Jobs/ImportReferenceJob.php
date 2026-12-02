@@ -143,7 +143,7 @@ class ImportReferenceJob implements ShouldQueue
                 'processed_rows' => $count,
                 'success_count' => $count,
             ]);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) { // TypeError 等 Error 也要標記失敗，否則紀錄停在處理中
             $log->refresh();
 
             if ($log->cancel_requested_at) {
@@ -226,7 +226,7 @@ class ImportReferenceJob implements ShouldQueue
             }
         }
 
-        Mail::to(env('TAICOL_EMAIL', 'catalogueoflife.taiwan@gmail.com'))
+        Mail::to(config('services.taicol.email'))
             ->send(new Email(
                 '文獻 Excel 匯入任務最終失敗：<br>' . nl2br($e->getMessage()),
                 'TaiCOL - 文獻匯入失敗',
