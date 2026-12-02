@@ -376,10 +376,7 @@ export default {
             // 除非有相同的name
             let accepted_usages_2 = now_usages.filter(item => item.taxonName.name === usage.taxonName.name && item.status === 'accepted' && item.isTitle === false).length
 
-            // 整組都是標題列時不檢查接受名（標題不是分類群）
-            const isTitleOnlyGroup = now_usages.filter(item => item.group === usage.group).every(item => item.isTitle === true);
-
-            if (!isTitleOnlyGroup && accepted_usages == 0 && accepted_usages_2 == 0){
+            if (accepted_usages == 0 && accepted_usages_2 == 0){
                 console.log(usage.taxonName.name, ': 同一個分類群裡面沒有任何接受名')
                 return true;
             }
@@ -465,11 +462,8 @@ export default {
             const groupName = sameGroup[0]?.taxonName?.name ?? usage.taxonName?.name ?? '';
             const reasons = [];
 
-            // 整組都是標題列時不檢查接受名（標題不是分類群）
-            const isTitleOnlyGroup = sameGroup.every(item => item.isTitle === true);
-
             // # 1. 同一個分類群有一個以上的接受名
-            if (!isTitleOnlyGroup && sameGroup.filter(item => item.status === 'accepted' && item.isTitle === false).length > 1){
+            if (sameGroup.filter(item => item.status === 'accepted' && item.isTitle === false).length > 1){
                 reasons.push({ message: '發生錯誤，同一個分類群有一個以上的接受名', name: groupName });
             }
 
@@ -477,8 +471,15 @@ export default {
             // 除非有相同的name
             const accepted_usages_2 = now_usages.filter(item => item.taxonName.name === usage.taxonName.name && item.status === 'accepted' && item.isTitle === false).length;
 
-            if (!isTitleOnlyGroup && accepted_usages == 0 && accepted_usages_2 == 0){
-                reasons.push({ message: '發生錯誤，同一個分類群裡面沒有任何接受名', name: groupName });
+            if (accepted_usages == 0 && accepted_usages_2 == 0){
+                // 整組只有標題列：標題必須是別處已有的有效學名（同「標題」按鈕的規則），訊息講清楚原因
+                const isTitleOnlyGroup = sameGroup.every(item => item.isTitle === true);
+                reasons.push({
+                    message: isTitleOnlyGroup
+                        ? '發生錯誤，唯一的有效學名不得為標題'
+                        : '發生錯誤，同一個分類群裡面沒有任何接受名',
+                    name: groupName,
+                });
             }
 
             // # 3. isTitle=true，status=not-accepted
