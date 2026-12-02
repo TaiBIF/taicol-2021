@@ -728,6 +728,7 @@ export default {
             )
                 .then(() => {
                     this.isLoading = false;
+                    openNotify(this.$t('common.saveSuccess'));
                     this.refresh();
                 })
                 .catch(() => {
