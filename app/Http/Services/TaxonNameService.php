@@ -102,7 +102,7 @@ class TaxonNameService
             $this->updateRelatedHyBridTaxonName();
 
             DB::commit();
-        } catch (\Exception $exception) {
+        } catch (\Throwable $exception) {
             DB::rollBack();
             Log::error($exception->getMessage());
             throw $exception;

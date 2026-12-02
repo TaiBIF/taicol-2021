@@ -146,7 +146,13 @@ class ReferenceUsageController extends Controller
         $status = $request->get('status');
 
         $request->validate([
-            'status' => 'required',
+            'status' => 'required|string|max:255',
+            'name_remark' => 'nullable|string|max:65535',
+            'custom_name_remark' => 'nullable|string|max:65535',
+            'type_specimens' => 'nullable|array',
+            'per_usages' => 'nullable|array',
+            'properties' => 'nullable|array',
+            'properties.common_names' => 'nullable|array',
             'properties.indications' => 'required_if:status,misapplied,undetermined',
             'parent_taxon_name_id' => function ($attribute, $parentTaxonNameId, $fail) use ($taxonNameId) {
                 // validate parent taxon name id
@@ -166,16 +172,16 @@ class ReferenceUsageController extends Controller
                     if (!$this->parentService->isValidCultivarParent($taxonName, $parentTaxonNameId)) {
                         $fail('usage.wrongParent');
                     }
-                } else if ($taxonName->rank->key === 'species' && !in_array($parentTaxonName->rank->key, $speciesParentKey)) {
+                } else if ($taxonName->rank->key === 'species' && (!$parentTaxonName || !in_array($parentTaxonName->rank->key, $speciesParentKey))) {
                     $fail('usage.wrongParent');
                 // 種下
-                } else if (in_array($taxonName->rank->key, $underSpecies) && count($taxonName->properties['species_layers']) == 1 && $taxonName->properties['species_id'] != $parentTaxonNameId) {
+                } else if (in_array($taxonName->rank->key, $underSpecies) && count($taxonName->properties['species_layers'] ?? []) == 1 && ($taxonName->properties['species_id'] ?? null) != $parentTaxonNameId) {
                     $fail('usage.wrongParent');
                 // 種下下
-                } else if (in_array($taxonName->rank->key, $underSpecies) && count($taxonName->properties['species_layers']) == 2) {
+                } else if (in_array($taxonName->rank->key, $underSpecies) && count($taxonName->properties['species_layers'] ?? []) == 2) {
                     $correctParentTaxonNameString = $taxonName->properties['latin_genus'] . ' '  . $taxonName->properties['latin_s1'];
                     $correctParentTaxonNameString .= ' ' . $taxonName->properties['species_layers'][0]['rank_abbreviation'] . ' ' . $taxonName->properties['species_layers'][0]['latin_name'];
-                    if ($parentTaxonName->name != $correctParentTaxonNameString){
+                    if (!$parentTaxonName || $parentTaxonName->name != $correctParentTaxonNameString){
                         $fail('usage.wrongParent');
                     }
                 } else if ($parentTaxonNameId === $taxonNameId) {
@@ -188,11 +194,11 @@ class ReferenceUsageController extends Controller
             'type_specimens.*.collection_day' => 'max:2',
             'type_specimens.*.collector_ids' => 'array|exists:persons,id',
             'type_specimens.*.isotypes.*.herbarium' => 'required',
-            'per_usages.*.reference_id' => 'required',
+            'per_usages.*.reference_id' => 'required|integer',
             'per_usages.*.show_page' => ['nullable', 'regex:/^[0-9a-zA-Z\-–,]+$/'],
             'properties.is_in_taiwan' => $status === 'accepted' ? 'required' : '',
-            'properties.common_names.*.name' => 'required',
-            'properties.common_names.*.language' => 'required',
+            'properties.common_names.*.name' => 'required|string',
+            'properties.common_names.*.language' => 'required|string',
             
             'properties.additional_fields.*.field_name' => 'required',
             'properties.additional_fields.*.field_value' => 'required',
@@ -208,12 +214,15 @@ class ReferenceUsageController extends Controller
             'required_without' => 'usage.required',
             'integer' => 'usage.integer',
             'per_usages.*.show_page.regex' => 'usage.show_page.regex',
+            'max' => 'common.max',
+            'string' => 'common.invalid',
+            'array' => 'common.invalid',
         ]);
 
         $reference = Reference::find($id);
 
         if (!$reference) {
-            return response()->setStatusCode(404);
+            return response()->json(['message' => '找不到此文獻'], 404);
         }
 
         DB::beginTransaction();
@@ -268,6 +277,7 @@ class ReferenceUsageController extends Controller
         $firstUsage = $reference->usages()->orderBy('group')->orderBy('order')->first();
 
         if ($firstUsage->id === $originUsage->id && $usage['status'] !== 'accepted') {
+            DB::rollBack();
             return response()->json([
                 'message' => '第一筆必須為 accepted',
                 'errors' => [
@@ -332,9 +342,9 @@ class ReferenceUsageController extends Controller
             return response()->json([
                 'data' => $usage
             ]);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollBack();
-            Log::error("[usage] - udpate::fail {$e->getMessage()}");
+            Log::error('[usage] update failed', ['usage_id' => $usageId, 'exception' => $e]);
             return response()->json([
                 'message' => 'error'
             ], 500);
@@ -344,10 +354,19 @@ class ReferenceUsageController extends Controller
     public function updateUsageProperties(Request $request, $id)
     {
 
+        $request->validate([
+            'distribution_in_tw' => 'nullable|string|max:65535',
+            'alien_type' => 'nullable|string|max:255',
+            'alien_status_note' => 'nullable|string|max:65535',
+        ], [
+            'max' => 'common.max',
+            'string' => 'common.invalid',
+        ]);
+
         $reference = Reference::with('usages')->find($id);
 
         if (!$reference) {
-            return response()->setStatusCode(404);
+            return response()->json(['message' => '找不到此文獻'], 404);
         }
 
 
@@ -370,7 +389,7 @@ class ReferenceUsageController extends Controller
                 // 先紀錄原本的value
                 $old_value = array();
                 foreach ($record_cols as $record_col){
-                    $old_value[$record_col] = $usage->properties[$record_col];
+                    $old_value[$record_col] = $usage->properties[$record_col] ?? null;
                 }
 
                 $p = $request->all();
@@ -414,8 +433,10 @@ class ReferenceUsageController extends Controller
                 $usage->save();
             }
             DB::commit();
-        } catch (\Exception) {
+        } catch (\Throwable $e) {
             DB::rollBack();
+            Log::error('[reference usage properties]', ['reference_id' => $id, 'exception' => $e]);
+            return response()->json(['message' => '儲存失敗'], 500);
         }
 
         return response([]);
@@ -427,6 +448,19 @@ class ReferenceUsageController extends Controller
         $usages = $request->all();
 
         $request->validate([
+            '*' => 'array',
+            '*.id' => 'nullable|integer',
+            // 既有資料可能有空字串，所以只要求欄位存在（程式直接讀這兩個 key）
+            '*.status' => 'present|nullable|string|max:255',
+            '*.is_indent' => 'present|nullable|boolean',
+            '*.is_title' => 'nullable|boolean',
+            '*.is_deleted' => 'nullable|boolean',
+            '*.taxon_name_id' => 'required_without:*.id|nullable|integer',
+            '*.properties' => 'nullable|array',
+            '*.per_usages' => 'nullable|array',
+            '*.type_specimens' => 'nullable|array',
+            '*.name_remark' => 'nullable|string|max:65535',
+            '*.custom_name_remark' => 'nullable|string|max:65535',
             '*.type_specimens.*.use' => 'required',
             '*.type_specimens.*.kind' => 'required|integer',
             '*.type_specimens.*.country' => 'required_if:type_specimens.*.kind,1',
@@ -442,7 +476,24 @@ class ReferenceUsageController extends Controller
             'required' => '必填',
             'required_if' => '必填',
             'required_without' => '必填',
+            'present' => '必填',
+            'max' => '超過長度上限',
+            'string' => '格式不符',
+            'array' => '格式不符',
+            'boolean' => '格式不符',
+            'integer' => '須為數字',
         ]);
+
+        // 新增的 usage 學名必須存在（reference_usages.taxon_name_id 沒有外鍵）
+        $newTaxonNameIds = collect($usages)->filter(fn ($u) => empty($u['id']))
+            ->pluck('taxon_name_id')->map(fn ($v) => (int) $v)->unique();
+        if ($newTaxonNameIds->isNotEmpty()
+            && TaxonName::whereIn('id', $newTaxonNameIds)->count() !== $newTaxonNameIds->count()) {
+            return response()->json([
+                'message' => '學名不存在',
+                'errors' => ['taxon_name_id' => ['common.notExists']],
+            ], 422);
+        }
 
         // 送來的既有 usage id 必須屬於此文獻
         $usageIds = collect($usages)->pluck('id')->filter()->map(fn ($usageId) => (int) $usageId)->unique();
@@ -472,6 +523,7 @@ class ReferenceUsageController extends Controller
 
 
                 if ($index === 0 && $usage['status'] !== 'accepted') {
+                    DB::rollBack();
                     return response()->json([
                         'message' => '第一筆必須為 accepted'
                     ], 422);
@@ -619,8 +671,10 @@ class ReferenceUsageController extends Controller
             }
 
             DB::commit();
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollBack();
+            Log::error('[reference usage store]', ['reference_id' => $id, 'exception' => $e]);
+            return response()->json(['message' => '儲存失敗'], 500);
         }
 
         return response([]);
@@ -631,15 +685,19 @@ class ReferenceUsageController extends Controller
     {
 
         $request->validate([
-            'taxon_name_id' => 'required',
-            'properties.common_names.*.name' => 'required',
-            'properties.common_names.*.language' => 'required',
+            'taxon_name_id' => 'required|integer|exists:taxon_names,id',
+            'properties' => 'nullable|array',
+            'properties.common_names' => 'nullable|array',
+            'properties.common_names.*.name' => 'required|string',
+            'properties.common_names.*.language' => 'required|string',
+            'properties.common_names.*.area' => 'nullable|string',
         ], [
             'required' => 'usage.required',
+            'integer' => 'usage.integer',
+            'exists' => 'common.notExists',
+            'string' => 'common.invalid',
+            'array' => 'common.invalid',
         ]);
-
-
-        DB::beginTransaction();
 
         $usage = $request->all();
 
@@ -672,58 +730,53 @@ class ReferenceUsageController extends Controller
 
         $usage['properties']['is_in_taiwan'] = null;
 
-        $currentUsage = new ReferenceUsage();
-        $currentUsage->reference_id = 95; # common name backbone
-        $currentUsage->is_for_publish = false;
-        $currentUsage->is_title = false;
-        $currentUsage->is_indent = false;
-        $currentUsage->status = 'accepted';
-        $currentUsage->taxon_name_id = (int) $usage['taxon_name_id'];
-        $currentUsage->accepted_taxon_name_id = (int) $usage['taxon_name_id'];
-        $currentUsage->group = 1;
-        $currentUsage->order = 1;
-        $currentUsage->name_remark = '';
-        $currentUsage->custom_name_remark = '';
-        $currentUsage->per_usages = [];
-        $currentUsage->type_specimens = [];
-
-        // 自動帶入上階層 
-        $currentUsage->parent_taxon_name_id = $this->parentService->resolveOne(
-            $currentUsage->taxon_name_id
-        );
-
-
-        $currentUsage->properties = $usage['properties'];
-        $currentUsage->save();
-
-        // 這邊要加上編輯log
-
-
-        $edit_log = new ImportUsageLog();
-        $edit_log->reference_usage_id = $currentUsage->id;
-        $edit_log->action = ImportUsageLog::ACTION_COMMON_NAME_UPDATE;
-        $edit_log->reference_id = $currentUsage->reference_id;
-        $edit_log->taxon_name_id = $currentUsage->taxon_name_id;
-        $edit_log->user_id = $request->user()->id;
-
-        $edit_log->save();
+        DB::beginTransaction();
 
         try {
+            $currentUsage = new ReferenceUsage();
+            $currentUsage->reference_id = 95; # common name backbone
+            $currentUsage->is_for_publish = false;
+            $currentUsage->is_title = false;
+            $currentUsage->is_indent = false;
+            $currentUsage->status = 'accepted';
+            $currentUsage->taxon_name_id = (int) $usage['taxon_name_id'];
+            $currentUsage->accepted_taxon_name_id = (int) $usage['taxon_name_id'];
+            $currentUsage->group = 1;
+            $currentUsage->order = 1;
+            $currentUsage->name_remark = '';
+            $currentUsage->custom_name_remark = '';
+            $currentUsage->per_usages = [];
+            $currentUsage->type_specimens = [];
+
+            // 自動帶入上階層 
+            $currentUsage->parent_taxon_name_id = $this->parentService->resolveOne(
+                $currentUsage->taxon_name_id
+            );
+
+            $currentUsage->properties = $usage['properties'];
+            $currentUsage->save();
+
+            // 編輯 log
+            $edit_log = new ImportUsageLog();
+            $edit_log->reference_usage_id = $currentUsage->id;
+            $edit_log->action = ImportUsageLog::ACTION_COMMON_NAME_UPDATE;
+            $edit_log->reference_id = $currentUsage->reference_id;
+            $edit_log->taxon_name_id = $currentUsage->taxon_name_id;
+            $edit_log->user_id = $request->user()->id;
+            $edit_log->save();
 
             DB::commit();
-
-            return response()->json([
-                'data' => $usage
-            ]);
-
-        } catch (\Exception $e) {
-
+        } catch (\Throwable $e) {
             DB::rollBack();
-            Log::error("[usage] - udpate::fail {$e->getMessage()}");
+            Log::error('[common name] save failed', ['taxon_name_id' => $usage['taxon_name_id'], 'exception' => $e]);
             return response()->json([
                 'message' => 'error'
             ], 500);
         }
+
+        return response()->json([
+            'data' => $usage
+        ]);
     }
 
 

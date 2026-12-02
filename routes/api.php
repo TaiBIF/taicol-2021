@@ -75,12 +75,13 @@ Route::middleware(['auth:sanctum', 'throttle:api-write'])->group(function () {
 
     Route::get('/books', 'BookController@index');
 
-    Route::resource('references', 'ReferenceController')->except('index', 'show');
+    // 文獻、學名沒有 create / edit / destroy（皆軟刪除、前端無刪除），只保留有實作的方法
+    Route::resource('references', 'ReferenceController')->only('store', 'update');
     Route::get('references/{id}/info', 'ReferenceController@info');
     Route::post('/fetch/reference/ai', 'ReferenceController@fetchReferenceAi');
     Route::post('/fetch/reference/ai/bind', 'ReferenceController@bindReferenceAi');
 
-    Route::resource('taxon-names', 'TaxonNameController')->except('index', 'show');
+    Route::resource('taxon-names', 'TaxonNameController')->only('store', 'update');
     Route::get('taxon-names/{id}/info', 'TaxonNameController@info');
     Route::get('taxon-names/{id}/usage-info', 'TaxonNameController@usage_info');
 

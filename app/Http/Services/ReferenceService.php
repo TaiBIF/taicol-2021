@@ -550,7 +550,8 @@ class ReferenceService
     {
         $this->reference->type = $data['type'];
         $this->reference->title = $data['title'] ?? '';
-        $this->reference->subtitle = $data['subtitle'] ?? '';
+        // subtitle 為 varchar(255)，前端自動組成的字串可能超過（例如作者很多），截斷避免 DB 錯誤
+        $this->reference->subtitle = mb_substr($data['subtitle'] ?? '', 0, 255);
         $this->reference->publish_year = $data['publish_year'];
         $this->reference->language = $data['language'];
 

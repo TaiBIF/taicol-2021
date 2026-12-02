@@ -133,12 +133,12 @@ class ReferenceController extends Controller
 
         $reference = Reference::with(['book', 'authors'])->find($id);
 
+        if (!$reference) {
+            return response()->json(['message' => '找不到此文獻'], 404);
+        }
+
         $referenceLogService = new ReferenceLogService();
         $referenceLogService->initOriginData($reference);
-
-        if (!$reference) {
-            return response([], 404);
-        }
 
         $authors = $request->get('authors');
         $authorsWithOrder = Person::whereIn('id', $authors)
@@ -245,12 +245,10 @@ class ReferenceController extends Controller
 
             TaicolApiService::updateReference(['reference_id' => $id]);
 
-        } catch (Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollback();
-            Log::error("[reference update]: {$e->getMessage()}");
-            return response([
-                'message' => $e->getMessage(),
-            ])->setStatusCode(500);
+            Log::error('[reference update]', ['id' => $id, 'exception' => $e]);
+            return response()->json(['message' => '儲存失敗'], 500);
         }
         return response(ReferenceCollection::collection([$reference])[0]);
     }
@@ -369,13 +367,10 @@ class ReferenceController extends Controller
 
             TaicolApiService::updateReference(['reference_id' => $newReference->id]);
 
-        } catch (Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollback();
-            Log::error("[reference store]: {$e->getMessage()}");
-            return response([
-                'message' => $e->getMessage(),
-                'file' => $e->getFile(),
-            ])->setStatusCode(500);
+            Log::error('[reference store]', ['exception' => $e]);
+            return response()->json(['message' => '儲存失敗'], 500);
         }
         return response(ReferenceCollection::collection([$newReference])[0]);
     }
