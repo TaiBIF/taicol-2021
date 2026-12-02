@@ -36,7 +36,7 @@ class TaxonNameService
      * @param array $authorIds
      * @return int|null
      */
-    public function hasTaxonNameExist(int $nomenclatureId, int $rankId, string $name, int $referenceId = null, array $authorIds, bool $is_publish): int|null
+    public function hasTaxonNameExist(int $nomenclatureId, int $rankId, string $name, ?int $referenceId, array $authorIds, bool $is_publish): int|null
     {
         $existQuery = TaxonName::query()
             ->with(['authors'])
@@ -294,7 +294,7 @@ class TaxonNameService
         $this->taxonName->exAuthors()->sync($exAuthors);
     }
 
-    public function saveReference(int $referenceId = null)
+    public function saveReference(?int $referenceId = null)
     {
         if (!$referenceId) {
             $this->taxonName->reference()->dissociate();
