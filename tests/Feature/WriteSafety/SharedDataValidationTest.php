@@ -3,6 +3,7 @@
 namespace Tests\Feature\WriteSafety;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
 
 /**
@@ -87,6 +88,17 @@ class SharedDataValidationTest extends WriteSafetyTestCase
     {
         $this->postJson('/api/persons', $this->validPerson())->assertOk();
         $this->assertDatabaseHas('persons', ['last_name' => 'S-test', 'first_name' => 'Valid']);
+    }
+
+    public function test_person_update_succeeds_even_if_taicol_sync_fails(): void
+    {
+        // 同步 TaiCOL 失敗只寫 log（每日更新會補上），不讓已存好的資料回 500
+        Http::fake(['*' => Http::response(['status' => 'token error'], 401)]);
+        $personId = $this->makePerson();
+
+        $this->putJson("/api/persons/{$personId}", $this->validPerson(['first_name' => 'Synced']))->assertOk();
+        $this->assertDatabaseHas('persons', ['id' => $personId, 'first_name' => 'Synced']);
+        Http::assertSentCount(2);
     }
 
     // ── 文獻 ──────────────────────────────────────────

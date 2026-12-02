@@ -223,8 +223,8 @@ class PersonController extends Controller
             'search_raw',
         ]);
 
-        TaicolApiService::updateName(['person_id' => $id]);
-        TaicolApiService::updateReference(['person_id' => $id]);
+        TaicolApiService::updateName(['person_id' => $id], silent: true);
+        TaicolApiService::updateReference(['person_id' => $id], silent: true);
 
         return response()->json([
             'id' => $person->id

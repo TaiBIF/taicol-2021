@@ -1051,9 +1051,9 @@ class TaxonNameController extends Controller
         }
 
         if ($rankId == 47) {
-            TaicolApiService::updateName(['hybrid_name_id' => $id]);
+            TaicolApiService::updateName(['hybrid_name_id' => $id], silent: true);
         } else {
-            TaicolApiService::updateName(['name_id' => $id]);
+            TaicolApiService::updateName(['name_id' => $id], silent: true);
         }
 
         return response([
@@ -1166,9 +1166,9 @@ class TaxonNameController extends Controller
         }
 
         if ($rankId == 47) {
-            TaicolApiService::updateName(['hybrid_name_id' => $taxonName->id]);
+            TaicolApiService::updateName(['hybrid_name_id' => $taxonName->id], silent: true);
         } else {
-            TaicolApiService::updateName(['name_id' => $taxonName->id]);
+            TaicolApiService::updateName(['name_id' => $taxonName->id], silent: true);
         }
 
         return response(TaxonNameCollection::collection([$taxonName])[0]);
