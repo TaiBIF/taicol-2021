@@ -61,7 +61,6 @@ Route::get('/biota', 'MyNamespaceUsageController@biota');
 // 更新服務通知（job blocked／failed），用 X-Notify-Token 驗證，不走登入
 Route::post('/update-service/notify', 'UpdateServiceController@notify');
 
-Route::get('/export/namespaces/{id}/usages', 'MyNamespaceUsageController@export');
 
 // 寫入頻率限制 api-write 只計 POST/PUT/DELETE（RouteServiceProvider）
 Route::middleware(['auth:sanctum', 'throttle:api-write'])->group(function () {
@@ -115,6 +114,9 @@ Route::middleware(['auth:sanctum', 'throttle:api-write'])->group(function () {
     });
 
     Route::post('/import/namespaces/{id}/usages', 'MyNamespaceUsageController@import')
+        ->middleware('namespace.owner:id');
+    // 匯出名錄（原本不用登入，任何人猜到 id 就能下載）
+    Route::get('/export/namespaces/{id}/usages', 'MyNamespaceUsageController@export')
         ->middleware('namespace.owner:id');
     Route::get('/import/logs/latest', 'ImportLogController@latest');
     Route::get('/import/logs/{id}', 'ImportLogController@show');

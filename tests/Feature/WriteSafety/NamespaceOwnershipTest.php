@@ -24,6 +24,7 @@ class NamespaceOwnershipTest extends WriteSafetyTestCase
         ['PUT', '/api/namespaces/{ns}/usages/{u}'],
         ['PUT', '/api/namespaces/{ns}/usages-properties'],
         ['POST', '/api/import/namespaces/{ns}/usages'],
+        ['GET', '/api/export/namespaces/{ns}/usages'],
     ];
 
     private function uri(string $template, int $namespaceId, int $usageId = 0): string

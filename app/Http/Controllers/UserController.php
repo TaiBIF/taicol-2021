@@ -96,9 +96,11 @@ class UserController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'email' => 'required|email|unique:users',
-            'password' => 'required|same:password_confirm',
-            'name' => 'required',
+            'email' => 'required|email|max:255|unique:users',
+            'password' => 'required|string|max:255|same:password_confirm',
+            'name' => 'required|string|max:255',
+            'biology_departments' => 'nullable|array',
+            'biology_departments.*' => 'string|max:30',
             'password_confirm' => [
                 Rule::requiredIf(function () use ($request) {
                     return !!$request->get('password');
@@ -118,10 +120,15 @@ class UserController extends Controller
         try {
             $user = new User();
             $user->name = $request->get('name');
-            $user->role_id = $request->get('role', 0);
+            // 公開註冊一律是一般帳號；只有已登入的管理員（後台新增使用者）可以指定角色
+            $operator = auth('sanctum')->user();
+            $isAdmin = $operator && (int) $operator->role_id === User::ROLE_ADMIN;
+            $user->role_id = $isAdmin && (int) $request->get('role') === User::ROLE_ADMIN
+                ? User::ROLE_ADMIN
+                : User::ROLE_GENERAL;
             $user->email = $request->get('email');
             $user->password = Hash::make($request->get('password'));
-            $user->biology_departments = implode(',', $request->get('biology_departments'));
+            $user->biology_departments = implode(',', $request->get('biology_departments') ?? []);
             $user->status = 2; // 新的帳號皆為等待開通
             $user->save();
 
@@ -131,18 +138,17 @@ class UserController extends Controller
             $adminEmails = User::where('role_id',1)->where('status',1)->pluck('email')->toArray();
             Mail::bcc($adminEmails)->send(new Email('有新的註冊帳號', '[TaiCOL] 註冊帳號通知', '管理員'));
 
-        } catch (Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollBack();
-            return response([
-                'messages' => $e->getMessage()
-            ])->setStatusCode(500);
+            Log::error('[user store]', ['exception' => $e]);
+            return response()->json(['message' => '建立失敗'], 500);
         }
     }
 
     public function updateStatus(Request $request, $id)
     {
         $request->validate([
-            'status' => 'required'
+            'status' => 'required|integer|in:' . User::STATUS_DISABLE . ',' . User::STATUS_ENABLE . ',' . User::STATUS_WAITING,
         ], [
             'required' => 'user.required',
             'email' => 'user.email',
@@ -150,11 +156,11 @@ class UserController extends Controller
 
         $user = User::find($id);
 
-        $originalStatus =  $user->status;
-
         if (!$user) {
-            throw ValidationException::withMessages([]);
+            return response()->json(['message' => '找不到此使用者'], 404);
         }
+
+        $originalStatus =  $user->status;
 
         $user->status = (int) $request->get('status');
         $user->save();
@@ -173,9 +179,11 @@ class UserController extends Controller
     public function update(Request $request, $id)
     {
         $request->validate([
-            'name' => 'required',
+            'name' => 'required|string|max:255',
             'status' => 'required',
             'role' => 'required|in:1,0',
+            'biology_departments' => 'nullable|array',
+            'biology_departments.*' => 'string|max:30',
             'password' => [
                 'same:password_confirm',
                 Rule::requiredIf(function () use ($request) {
@@ -198,17 +206,17 @@ class UserController extends Controller
 
         $user = User::find($id);
 
-        $originalStatus =  $user->status;
-
         if (!$user) {
-            throw ValidationException::withMessages([]);
+            return response()->json(['message' => '找不到此使用者'], 404);
         }
+
+        $originalStatus =  $user->status;
 
         $password = $request->get('password');
 
         $user->name = $request->get('name');
         $user->role_id = $request->get('role', 0);
-        $user->biology_departments = implode(',', $request->get('biology_departments'));
+        $user->biology_departments = implode(',', $request->get('biology_departments') ?? []);
 
         if ($password != '' && $password == $request->get('password_confirm')) {
             $user->password = Hash::make($request->get('password'));
@@ -254,6 +262,14 @@ class UserController extends Controller
 
     public function namespaces(Request $request)
     {
+        // 給生物誌（biota）用：與 /api/biota 相同，以 token 參數驗證，沒設定 token 時一律拒絕
+        // 升級分支 0-7 已把 BIOTA_TOKEN 收進 config('services.biota.token')；dev 尚未有這個設定時退回讀 env
+        $expected = (string) config('services.biota.token', env('BIOTA_TOKEN'));
+        if ($expected === '' || !hash_equals($expected, (string) $request->get('token'))) {
+            return response()->json(['message' => 'Incorrect token'], 403);
+        }
+
+        $request->validate(['email' => 'required|email|max:255']);
 
         $email = $request->get('email');
         $user = User::where('email', $email)->first();

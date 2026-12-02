@@ -55,7 +55,7 @@ class MyNamespaceController extends Controller
     public function update(Request $request, $id)
     {
         $request->validate([
-            'title' => 'required',
+            'title' => 'required|string|max:255',
         ]);
 
         $namespace = MyNamespace::find($id); // 擁有者已由 namespace.owner middleware 檢查
@@ -71,12 +71,13 @@ class MyNamespaceController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'title' => 'required',
+            'title' => 'required|string|max:255',
+            'type' => 'nullable|integer|in:' . MyNamespace::TYPE_TAXONOMIC_RESEARCH . ',' . MyNamespace::TYPE_SIMPLE,
         ]);
 
         $namespace = new MyNamespace();
         $namespace->title = $request->get('title');
-        $namespace->type = $request->get('type');
+        $namespace->type = (int) $request->get('type', MyNamespace::TYPE_TAXONOMIC_RESEARCH);
 
         $request->user()->namespaces()->save($namespace);
 
@@ -96,6 +97,7 @@ class MyNamespaceController extends Controller
         $request->validate([
             'ids' => 'required|array|min:1',
             'ids.*' => 'integer',
+            'note' => 'nullable|string|max:65535',
         ]);
 
         $namespaceIds = array_values(array_unique(array_map('intval', $request->get('ids'))));
@@ -106,6 +108,11 @@ class MyNamespaceController extends Controller
             ->count();
         if ($ownedCount !== count($namespaceIds)) {
             return response()->json(['message' => '沒有權限'], 403);
+        }
+
+        $reference = Reference::with('usages')->find($referenceId);
+        if (!$reference) {
+            return response()->json(['message' => '找不到此文獻'], 404);
         }
 
         // 從「匯入綁定文獻」匯入的
@@ -145,8 +152,6 @@ class MyNamespaceController extends Controller
             ->orderBy('group')
             ->orderBy('order')
             ->get();
-
-        $reference = Reference::with('usages')->find($referenceId);
 
         // --- 1. 預載入：減少資料庫查詢次數 ---
         $existingUsages = ReferenceUsage::where('reference_id', $referenceId)
@@ -337,9 +342,10 @@ class MyNamespaceController extends Controller
 
             return response()->json($response);
 
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollback();
-            dd($e->getMessage());
+            Log::error('[namespace import to reference]', ['reference_id' => $referenceId, 'exception' => $e]);
+            return response()->json(['message' => '匯入失敗'], 500);
         }
     }
 }

@@ -854,7 +854,8 @@ class ReferenceUsageController extends Controller
         $jsonResult = json_decode($result, true);
 
 
-        if ($jsonResult['status']['code']==200){
+        // TaiCOL API 沒回應或格式不對時 $jsonResult 會是 null
+        if (($jsonResult['status']['code'] ?? null) == 200){
             return response()->json([
                 'message' => 'done'
             ]);

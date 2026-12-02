@@ -203,6 +203,7 @@
 </template>
 <script>
 import draggable from 'vuedraggable';
+import Cookies from 'js-cookie';
 import TaxonNameSelect from '../components/selects/TaxonNameSelect.vue';
 import { openNotify } from '../utils';
 import AuthorName from '../components/AuthorName.vue';
@@ -620,7 +621,10 @@ export default {
         },
         async onExportUsages(){
 
-            const response = await fetch(`/api/export/namespaces/${this.model.id}/usages`);
+            // 匯出需登入且只能匯出自己的名錄，用 fetch 下載檔案時要自己帶 token
+            const response = await fetch(`/api/export/namespaces/${this.model.id}/usages`, {
+                headers: { Authorization: `Bearer ${Cookies.get('taicol_tk')}` },
+            });
             const contentType = response.headers.get('content-type') || '';
             // 後端出錯時回傳的是 HTML / JSON 錯誤頁，不要存成 xlsx
             if (!response.ok || contentType.includes('text/html') || contentType.includes('application/json')) {

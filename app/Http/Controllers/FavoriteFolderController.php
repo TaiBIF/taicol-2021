@@ -75,7 +75,7 @@ class FavoriteFolderController extends Controller
     public function update(Request $request, $id)
     {
         $request->validate([
-            'title' => 'required',
+            'title' => 'required|string|max:255',
         ]);
 
         $folder = FavoriteFolder::find($id);
@@ -99,7 +99,7 @@ class FavoriteFolderController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'title' => 'required',
+            'title' => 'required|string|max:255',
         ]);
 
         $folder = new FavoriteFolder();
