@@ -9,7 +9,7 @@ class ApiBasicsTest extends WriteSafetyTestCase
 {
     public function test_validation_error_without_accept_header_returns_json_422(): void
     {
-        $user = $this->makeUser();
+        $user = $this->makeSTestUser();
         $namespace = $this->makeNamespace($user);
         Sanctum::actingAs($user);
 
@@ -31,7 +31,7 @@ class ApiBasicsTest extends WriteSafetyTestCase
     {
         config(['app.api_write_rate_limit' => 3]);
 
-        $user = $this->makeUser();
+        $user = $this->makeSTestUser();
         $namespace = $this->makeNamespace($user);
         Sanctum::actingAs($user);
 
@@ -49,8 +49,8 @@ class ApiBasicsTest extends WriteSafetyTestCase
     {
         config(['app.api_write_rate_limit' => 1]);
 
-        $alice = $this->makeUser();
-        $bob = $this->makeUser();
+        $alice = $this->makeSTestUser();
+        $bob = $this->makeSTestUser();
         $aliceNs = $this->makeNamespace($alice);
         $bobNs = $this->makeNamespace($bob);
 
@@ -64,7 +64,7 @@ class ApiBasicsTest extends WriteSafetyTestCase
 
     public function test_expired_token_returns_401(): void
     {
-        $user = $this->makeUser();
+        $user = $this->makeSTestUser();
         $token = $user->createToken('S-test');
         $token->accessToken->forceFill(['created_at' => now()->subMinutes(config('sanctum.expiration') + 1)])->save();
 
@@ -75,7 +75,7 @@ class ApiBasicsTest extends WriteSafetyTestCase
 
     public function test_fresh_token_is_accepted(): void
     {
-        $user = $this->makeUser();
+        $user = $this->makeSTestUser();
         $token = $user->createToken('S-test');
 
         $this->withHeader('Authorization', "Bearer {$token->plainTextToken}")

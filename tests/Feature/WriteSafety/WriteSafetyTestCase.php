@@ -36,7 +36,7 @@ abstract class WriteSafetyTestCase extends TestCase
         parent::tearDown();
     }
 
-    protected function makeUser(): User
+    protected function makeSTestUser(): User
     {
         return User::factory()->create(['role_id' => User::ROLE_GENERAL]);
     }

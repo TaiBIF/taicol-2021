@@ -14,7 +14,7 @@ class SharedDataScopeTest extends WriteSafetyTestCase
     public function test_reference_usage_update_requires_usage_of_that_reference(): void
     {
         $usageOfB = $this->makeReferenceUsage(self::REF_B);
-        Sanctum::actingAs($this->makeUser());
+        Sanctum::actingAs($this->makeSTestUser());
 
         // usage 屬於 B，路徑用 A → 404，不會改到
         $this->putJson('/api/references/' . self::REF_A . "/usages-edit/{$usageOfB}", ['status' => 'not-accepted'])
@@ -29,7 +29,7 @@ class SharedDataScopeTest extends WriteSafetyTestCase
     public function test_reference_usage_store_rejects_usage_ids_from_other_reference(): void
     {
         $usageOfB = $this->makeReferenceUsage(self::REF_B);
-        Sanctum::actingAs($this->makeUser());
+        Sanctum::actingAs($this->makeSTestUser());
 
         $this->postJson('/api/reference/' . self::REF_A . '/usages-edit', [[
             'id' => $usageOfB,
@@ -45,15 +45,15 @@ class SharedDataScopeTest extends WriteSafetyTestCase
 
     public function test_reference_usage_store_on_missing_reference_returns_404(): void
     {
-        Sanctum::actingAs($this->makeUser());
+        Sanctum::actingAs($this->makeSTestUser());
 
         $this->postJson('/api/reference/' . self::REF_A . '/usages-edit', [])->assertStatus(404);
     }
 
     public function test_other_users_folder_cannot_be_renamed(): void
     {
-        $folder = $this->makeFolder($this->makeUser(), 'S-folder');
-        Sanctum::actingAs($this->makeUser());
+        $folder = $this->makeFolder($this->makeSTestUser(), 'S-folder');
+        Sanctum::actingAs($this->makeSTestUser());
 
         $this->putJson("/api/favorite-folders/{$folder->id}", ['title' => 'S-hacked'])->assertStatus(403);
         $this->assertDatabaseHas('favorite_folders', ['id' => $folder->id, 'title' => 'S-folder']);
@@ -61,14 +61,14 @@ class SharedDataScopeTest extends WriteSafetyTestCase
 
     public function test_missing_folder_returns_404(): void
     {
-        Sanctum::actingAs($this->makeUser());
+        Sanctum::actingAs($this->makeSTestUser());
 
         $this->putJson('/api/favorite-folders/2000000001', ['title' => 'S-x'])->assertStatus(404);
     }
 
     public function test_owner_can_rename_folder(): void
     {
-        $owner = $this->makeUser();
+        $owner = $this->makeSTestUser();
         $folder = $this->makeFolder($owner);
         Sanctum::actingAs($owner);
 
@@ -78,8 +78,8 @@ class SharedDataScopeTest extends WriteSafetyTestCase
 
     public function test_other_users_folder_items_are_hidden(): void
     {
-        $folder = $this->makeFolder($this->makeUser());
-        Sanctum::actingAs($this->makeUser());
+        $folder = $this->makeFolder($this->makeSTestUser());
+        Sanctum::actingAs($this->makeSTestUser());
 
         $this->getJson("/api/favorite-folders/{$folder->id}/items")->assertStatus(404);
         $this->postJson("/api/favorite-folders/{$folder->id}/items", ['type' => 1, 'id' => 1])->assertStatus(404);
@@ -88,7 +88,7 @@ class SharedDataScopeTest extends WriteSafetyTestCase
 
     public function test_unimplemented_resource_routes_are_removed(): void
     {
-        $owner = $this->makeUser();
+        $owner = $this->makeSTestUser();
         $folder = $this->makeFolder($owner);
         Sanctum::actingAs($owner);
 

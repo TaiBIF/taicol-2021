@@ -33,11 +33,11 @@ class NamespaceOwnershipTest extends WriteSafetyTestCase
 
     public function test_other_users_namespace_returns_403_on_every_endpoint(): void
     {
-        $owner = $this->makeUser();
+        $owner = $this->makeSTestUser();
         $namespace = $this->makeNamespace($owner, 'S-owner');
         $usageId = $this->makeNamespaceUsage($namespace->id);
 
-        Sanctum::actingAs($this->makeUser());
+        Sanctum::actingAs($this->makeSTestUser());
 
         foreach (self::ENDPOINTS as [$method, $template]) {
             $uri = $this->uri($template, $namespace->id, $usageId);
@@ -51,7 +51,7 @@ class NamespaceOwnershipTest extends WriteSafetyTestCase
 
     public function test_missing_namespace_returns_404_on_every_endpoint(): void
     {
-        Sanctum::actingAs($this->makeUser());
+        Sanctum::actingAs($this->makeSTestUser());
         $missingId = (int) MyNamespace::withTrashed()->max('id') + 1000;
 
         foreach (self::ENDPOINTS as [$method, $template]) {
@@ -62,7 +62,7 @@ class NamespaceOwnershipTest extends WriteSafetyTestCase
 
     public function test_unauthenticated_returns_401_on_every_endpoint(): void
     {
-        $namespace = $this->makeNamespace($this->makeUser());
+        $namespace = $this->makeNamespace($this->makeSTestUser());
 
         foreach (self::ENDPOINTS as [$method, $template]) {
             $uri = $this->uri($template, $namespace->id, 1);
@@ -72,7 +72,7 @@ class NamespaceOwnershipTest extends WriteSafetyTestCase
 
     public function test_owner_can_rename_and_delete(): void
     {
-        $owner = $this->makeUser();
+        $owner = $this->makeSTestUser();
         $namespace = $this->makeNamespace($owner);
         Sanctum::actingAs($owner);
 
@@ -85,7 +85,7 @@ class NamespaceOwnershipTest extends WriteSafetyTestCase
 
     public function test_owner_can_read_own_namespace(): void
     {
-        $owner = $this->makeUser();
+        $owner = $this->makeSTestUser();
         $namespace = $this->makeNamespace($owner);
         Sanctum::actingAs($owner);
 
@@ -95,9 +95,9 @@ class NamespaceOwnershipTest extends WriteSafetyTestCase
 
     public function test_usage_must_belong_to_namespace_in_path(): void
     {
-        $owner = $this->makeUser();
+        $owner = $this->makeSTestUser();
         $mine = $this->makeNamespace($owner);
-        $other = $this->makeNamespace($this->makeUser());
+        $other = $this->makeNamespace($this->makeSTestUser());
         $otherUsageId = $this->makeNamespaceUsage($other->id);
         Sanctum::actingAs($owner);
 
@@ -111,9 +111,9 @@ class NamespaceOwnershipTest extends WriteSafetyTestCase
 
     public function test_store_rejects_usage_ids_from_other_namespace(): void
     {
-        $owner = $this->makeUser();
+        $owner = $this->makeSTestUser();
         $mine = $this->makeNamespace($owner);
-        $other = $this->makeNamespace($this->makeUser());
+        $other = $this->makeNamespace($this->makeSTestUser());
         $otherUsageId = $this->makeNamespaceUsage($other->id);
         Sanctum::actingAs($owner);
 
@@ -132,11 +132,11 @@ class NamespaceOwnershipTest extends WriteSafetyTestCase
 
     public function test_clear_by_other_user_keeps_usages(): void
     {
-        $owner = $this->makeUser();
+        $owner = $this->makeSTestUser();
         $namespace = $this->makeNamespace($owner);
         $this->makeNamespaceUsage($namespace->id, 1, 0);
         $this->makeNamespaceUsage($namespace->id, 2, 1);
-        Sanctum::actingAs($this->makeUser());
+        Sanctum::actingAs($this->makeSTestUser());
 
         $this->postJson("/api/namespaces/{$namespace->id}/clear")->assertStatus(403);
 
@@ -145,9 +145,9 @@ class NamespaceOwnershipTest extends WriteSafetyTestCase
 
     public function test_import_to_reference_requires_own_namespaces(): void
     {
-        $owner = $this->makeUser();
+        $owner = $this->makeSTestUser();
         $mine = $this->makeNamespace($owner);
-        $other = $this->makeNamespace($this->makeUser());
+        $other = $this->makeNamespace($this->makeSTestUser());
         Sanctum::actingAs($owner);
 
         $this->postJson('/api/namespaces/import/1', ['ids' => [$mine->id, $other->id]])->assertStatus(403);
@@ -159,7 +159,7 @@ class NamespaceOwnershipTest extends WriteSafetyTestCase
 
     public function test_import_log_must_belong_to_namespace_in_path(): void
     {
-        $owner = $this->makeUser();
+        $owner = $this->makeSTestUser();
         $nsA = $this->makeNamespace($owner, 'S-A');
         $nsB = $this->makeNamespace($owner, 'S-B');
         $log = ImportLog::create([
