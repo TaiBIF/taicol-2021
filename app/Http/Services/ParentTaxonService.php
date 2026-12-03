@@ -98,28 +98,24 @@ class ParentTaxonService
         return null;
     }
 
-    /** $parent 的屬名、種小名相同，且 species_layers 等於 $taxonName 去掉最後一層 */
+    /**
+     * 種下下（含以下）：$parent 的名稱必須等於「屬名 種小名 ＋ 去掉最後一層的各層（縮寫 名稱）」
+     * 2 層時與原本介面的比對字串相同；3 層沿用同一規則往下延伸
+     */
     private function isUpperLayer(TaxonName $taxonName, ?TaxonName $parent): bool
     {
         if (!$parent) {
             return false;
         }
         $p = $taxonName->properties ?? [];
-        $pp = $parent->properties ?? [];
         $layers = $p['species_layers'] ?? [];
-        $parentLayers = $pp['species_layers'] ?? [];
 
-        if (($pp['latin_genus'] ?? null) !== ($p['latin_genus'] ?? null)
-            || ($pp['latin_s1'] ?? null) !== ($p['latin_s1'] ?? null)
-            || count($parentLayers) !== count($layers) - 1) {
-            return false;
+        $correctParentTaxonNameString = ($p['latin_genus'] ?? '') . ' ' . ($p['latin_s1'] ?? '');
+        foreach (array_slice($layers, 0, count($layers) - 1) as $layer) {
+            $correctParentTaxonNameString .= ' ' . ($layer['rank_abbreviation'] ?? '') . ' ' . ($layer['latin_name'] ?? '');
         }
-        foreach ($parentLayers as $i => $layer) {
-            if (($layer['latin_name'] ?? null) !== ($layers[$i]['latin_name'] ?? null)) {
-                return false;
-            }
-        }
-        return true;
+
+        return $parent->name == $correctParentTaxonNameString;
     }
 
     /**

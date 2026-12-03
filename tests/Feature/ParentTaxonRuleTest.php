@@ -95,18 +95,29 @@ class ParentTaxonRuleTest extends TestCase
     {
         $base = ['latin_genus' => 'Aus', 'latin_s1' => 'bus'];
         $sub = $this->name('subspecies', $base + ['species_layers' => [$this->layer('cus')]]);
+        $sub->name = 'Aus bus subsp. cus';
         $var = $this->name('variety', $base + ['species_layers' => [$this->layer('cus'), $this->layer('dus', 'var.')]]);
+        $var->name = 'Aus bus subsp. cus var. dus';
         $form = $this->name('form', $base + ['species_layers' => [
             $this->layer('cus'), $this->layer('dus', 'var.'), $this->layer('eus', 'f.'),
         ]]);
 
+        // 2 層：與原本介面相同，比對「屬名 種小名 縮寫 名稱」
         $this->assertNull($this->service->parentError($var, $sub));
+        // 3 層：同規則延伸
         $this->assertNull($this->service->parentError($form, $var));
 
         $otherSub = $this->name('subspecies', $base + ['species_layers' => [$this->layer('xus')]]);
+        $otherSub->name = 'Aus bus subsp. xus';
+        $sameLatinOtherRank = $this->name('variety', $base + ['species_layers' => [$this->layer('cus', 'var.')]]);
+        $sameLatinOtherRank->name = 'Aus bus var. cus';
+        $species = $this->name('species', $base);
+        $species->name = 'Aus bus';
+
         $this->assertSame('usage.infraspeciesParentLayer', $this->service->parentError($var, $otherSub));
+        $this->assertSame('usage.infraspeciesParentLayer', $this->service->parentError($var, $sameLatinOtherRank));
         $this->assertSame('usage.infraspeciesParentLayer', $this->service->parentError($form, $sub));
-        $this->assertSame('usage.infraspeciesParentLayer', $this->service->parentError($var, $this->name('species', $base)));
+        $this->assertSame('usage.infraspeciesParentLayer', $this->service->parentError($var, $species));
         $this->assertSame('usage.infraspeciesParentLayer', $this->service->parentError($var, null));
     }
 
