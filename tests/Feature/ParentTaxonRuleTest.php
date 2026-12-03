@@ -22,7 +22,7 @@ class ParentTaxonRuleTest extends TestCase
         $this->service = new ParentTaxonService();
     }
 
-    private function name(string $rankKey, array $properties = []): TaxonName
+    private function makeName(string $rankKey, array $properties = []): TaxonName
     {
         $rankId = Rank::where('key', $rankKey)->value('id');
         $this->assertNotNull($rankId, "ranks 沒有 {$rankKey}");
@@ -52,53 +52,53 @@ class ParentTaxonRuleTest extends TestCase
 
     public function test_self_is_not_allowed(): void
     {
-        $family = $this->name('family');
+        $family = $this->makeName('family');
         $this->assertSame('usage.parentSelf', $this->service->parentError($family, $family));
     }
 
     public function test_higher_taxa_parent_must_be_higher_rank(): void
     {
-        $family = $this->name('family');
-        $this->assertNull($this->service->parentError($family, $this->name('order')));
+        $family = $this->makeName('family');
+        $this->assertNull($this->service->parentError($family, $this->makeName('order')));
         $this->assertNull($this->service->parentError($family, null));
-        $this->assertSame('usage.parentRankNotHigher', $this->service->parentError($family, $this->name('family')));
-        $this->assertSame('usage.parentRankNotHigher', $this->service->parentError($family, $this->name('genus')));
-        $this->assertSame('usage.parentRankNotHigher', $this->service->parentError($this->name('genus'), $this->name('species')));
+        $this->assertSame('usage.parentRankNotHigher', $this->service->parentError($family, $this->makeName('family')));
+        $this->assertSame('usage.parentRankNotHigher', $this->service->parentError($family, $this->makeName('genus')));
+        $this->assertSame('usage.parentRankNotHigher', $this->service->parentError($this->makeName('genus'), $this->makeName('species')));
     }
 
     public function test_species_parent_must_be_genus_to_subsection(): void
     {
-        $species = $this->name('species');
+        $species = $this->makeName('species');
         foreach (ParentTaxonService::SPECIES_PARENT_KEYS as $key) {
-            $this->assertNull($this->service->parentError($species, $this->name($key)), $key);
+            $this->assertNull($this->service->parentError($species, $this->makeName($key)), $key);
         }
-        $this->assertSame('usage.speciesParentRank', $this->service->parentError($species, $this->name('family')));
-        $this->assertSame('usage.speciesParentRank', $this->service->parentError($species, $this->name('species')));
+        $this->assertSame('usage.speciesParentRank', $this->service->parentError($species, $this->makeName('family')));
+        $this->assertSame('usage.speciesParentRank', $this->service->parentError($species, $this->makeName('species')));
         $this->assertSame('usage.speciesParentRank', $this->service->parentError($species, null));
     }
 
     public function test_infraspecies_parent_must_be_its_species(): void
     {
-        $species = $this->name('species', ['latin_genus' => 'Aus', 'latin_s1' => 'bus']);
-        $sub = $this->name('subspecies', [
+        $species = $this->makeName('species', ['latin_genus' => 'Aus', 'latin_s1' => 'bus']);
+        $sub = $this->makeName('subspecies', [
             'latin_genus' => 'Aus', 'latin_s1' => 'bus', 'species_id' => $species->id,
             'species_layers' => [$this->layer('cus')],
         ]);
 
         $this->assertNull($this->service->parentError($sub, $species));
-        $this->assertSame('usage.infraspeciesParent', $this->service->parentError($sub, $this->name('species')));
-        $this->assertSame('usage.infraspeciesParent', $this->service->parentError($sub, $this->name('genus')));
+        $this->assertSame('usage.infraspeciesParent', $this->service->parentError($sub, $this->makeName('species')));
+        $this->assertSame('usage.infraspeciesParent', $this->service->parentError($sub, $this->makeName('genus')));
         $this->assertSame('usage.infraspeciesParent', $this->service->parentError($sub, null));
     }
 
     public function test_lower_infraspecies_parent_must_be_one_layer_up(): void
     {
         $base = ['latin_genus' => 'Aus', 'latin_s1' => 'bus'];
-        $sub = $this->name('subspecies', $base + ['species_layers' => [$this->layer('cus')]]);
+        $sub = $this->makeName('subspecies', $base + ['species_layers' => [$this->layer('cus')]]);
         $sub->name = 'Aus bus subsp. cus';
-        $var = $this->name('variety', $base + ['species_layers' => [$this->layer('cus'), $this->layer('dus', 'var.')]]);
+        $var = $this->makeName('variety', $base + ['species_layers' => [$this->layer('cus'), $this->layer('dus', 'var.')]]);
         $var->name = 'Aus bus subsp. cus var. dus';
-        $form = $this->name('form', $base + ['species_layers' => [
+        $form = $this->makeName('form', $base + ['species_layers' => [
             $this->layer('cus'), $this->layer('dus', 'var.'), $this->layer('eus', 'f.'),
         ]]);
 
@@ -107,11 +107,11 @@ class ParentTaxonRuleTest extends TestCase
         // 3 層：同規則延伸
         $this->assertNull($this->service->parentError($form, $var));
 
-        $otherSub = $this->name('subspecies', $base + ['species_layers' => [$this->layer('xus')]]);
+        $otherSub = $this->makeName('subspecies', $base + ['species_layers' => [$this->layer('xus')]]);
         $otherSub->name = 'Aus bus subsp. xus';
-        $sameLatinOtherRank = $this->name('variety', $base + ['species_layers' => [$this->layer('cus', 'var.')]]);
+        $sameLatinOtherRank = $this->makeName('variety', $base + ['species_layers' => [$this->layer('cus', 'var.')]]);
         $sameLatinOtherRank->name = 'Aus bus var. cus';
-        $species = $this->name('species', $base);
+        $species = $this->makeName('species', $base);
         $species->name = 'Aus bus';
 
         $this->assertSame('usage.infraspeciesParentLayer', $this->service->parentError($var, $otherSub));
