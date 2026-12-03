@@ -214,7 +214,7 @@ class UpdateServiceController extends Controller
         return response()->json(['message' => $res->json('detail') ?? '更新服務回應錯誤'], $res->status() === 403 ? 503 : 502);
     }
 
-    /** 發佈前預覽：月份、三個檔案與大小、本次統計、上一次發佈的統計（id 是成功的 release job） */
+    /** 發佈前預覽：月份、檔案與大小、本次統計、上一次發佈的統計（id 是成功的 release job） */
     public function publishPreview(int $id)
     {
         if (!UpdateServiceClient::enabled()) {

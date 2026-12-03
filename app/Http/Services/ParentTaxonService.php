@@ -8,6 +8,120 @@ use Illuminate\Support\Facades\DB;
 
 class ParentTaxonService
 {
+    // 種的上階層只能是屬～屬的亞階層
+    const SPECIES_PARENT_KEYS = ['genus', 'subgenus', 'section', 'subsection'];
+
+    // 種下階層（種下、種下下… 用 properties.species_layers 的層數區分）
+    const UNDER_SPECIES_KEYS = [
+        'aberration', 'morph', 'stirp', 'race', 'special-form', 'subform', 'form',
+        'nothovariety', 'subvariety', 'variety', 'nothosubspecies', 'subspecies',
+    ];
+
+    // parentError() 回傳的錯誤 key → 中文（Excel 匯入錯誤檔用；介面用前端 validation.js 的翻譯）
+    const PARENT_ERROR_MESSAGES = [
+        'usage.wrongParent' => '請選擇正確上階層',
+        'usage.parentSelf' => '上階層不能為自己',
+        'usage.parentRankNotHigher' => '上階層的階層必須高於本身',
+        'usage.speciesParentRank' => '種的上階層只能是屬、亞屬、節或亞節',
+        'usage.infraspeciesParent' => '種下的上階層必須是所屬的種',
+        'usage.infraspeciesParentLayer' => '種下下的上階層必須是上一層的種下',
+        'usage.cultivarParent' => '品種群／品種的上階層必須是前綴分類群（品種也可為相同前綴的品種群）',
+    ];
+
+    /** @var \Illuminate\Support\Collection|null rank id => Rank（同一個 request / Job 只查一次） */
+    private $ranksById = null;
+
+    private function rankOf(?TaxonName $taxonName): ?Rank
+    {
+        if (!$taxonName || !$taxonName->rank_id) {
+            return null;
+        }
+        if ($this->ranksById === null) {
+            $this->ranksById = Rank::select('id', 'key', 'order')->get()->keyBy('id');
+        }
+        return $this->ranksById[$taxonName->rank_id] ?? null;
+    }
+
+    /**
+     * 上階層是否合理；合理回 null，否則回錯誤 key（見 PARENT_ERROR_MESSAGES）
+     * 介面單筆儲存與 Excel 匯入共用。$parent 為 null 表示未設定上階層。
+     */
+    public function parentError(TaxonName $taxonName, ?TaxonName $parent): ?string
+    {
+        $rank = $this->rankOf($taxonName);
+        if (!$rank) {
+            return 'usage.wrongParent';
+        }
+
+        if ($parent && (int) $parent->id === (int) $taxonName->id) {
+            return 'usage.parentSelf';
+        }
+
+        // 栽培植物（品種群 / 品種）
+        if (Rank::isCultivarKey($rank->key)) {
+            return $this->isValidCultivarParent($taxonName, $parent->id ?? null) ? null : 'usage.cultivarParent';
+        }
+
+        $properties = $taxonName->properties ?? [];
+        $layers = $properties['species_layers'] ?? [];
+
+        // 種：上階層必填，只能是屬～亞節
+        if ($rank->key === Rank::KEY_SPECIES) {
+            $parentRank = $this->rankOf($parent);
+            return ($parentRank && in_array($parentRank->key, self::SPECIES_PARENT_KEYS, true))
+                ? null : 'usage.speciesParentRank';
+        }
+
+        // 種下：上階層必須是所屬的種（properties.species_id）
+        if (in_array($rank->key, self::UNDER_SPECIES_KEYS, true) && count($layers) === 1) {
+            $speciesId = (int) ($properties['species_id'] ?? 0);
+            if (!$speciesId && !$parent) {
+                return null; // 舊資料沒有 species_id 且未設上階層：沿用原本介面的行為，不擋
+            }
+            return ($parent && $speciesId === (int) $parent->id) ? null : 'usage.infraspeciesParent';
+        }
+
+        // 種下下（含以下）：上階層必須是少最後一層的那個種下
+        if (in_array($rank->key, self::UNDER_SPECIES_KEYS, true) && count($layers) >= 2) {
+            return $this->isUpperLayer($taxonName, $parent) ? null : 'usage.infraspeciesParentLayer';
+        }
+
+        // 其他（屬以上等）：有設定時，上階層的階層要比本身高（ranks.order 小的較高）
+        if ($parent) {
+            $parentRank = $this->rankOf($parent);
+            if (!$parentRank || ($parentRank->order !== null && $rank->order !== null
+                    && (int) $parentRank->order >= (int) $rank->order)) {
+                return 'usage.parentRankNotHigher';
+            }
+        }
+
+        return null;
+    }
+
+    /** $parent 的屬名、種小名相同，且 species_layers 等於 $taxonName 去掉最後一層 */
+    private function isUpperLayer(TaxonName $taxonName, ?TaxonName $parent): bool
+    {
+        if (!$parent) {
+            return false;
+        }
+        $p = $taxonName->properties ?? [];
+        $pp = $parent->properties ?? [];
+        $layers = $p['species_layers'] ?? [];
+        $parentLayers = $pp['species_layers'] ?? [];
+
+        if (($pp['latin_genus'] ?? null) !== ($p['latin_genus'] ?? null)
+            || ($pp['latin_s1'] ?? null) !== ($p['latin_s1'] ?? null)
+            || count($parentLayers) !== count($layers) - 1) {
+            return false;
+        }
+        foreach ($parentLayers as $i => $layer) {
+            if (($layer['latin_name'] ?? null) !== ($layers[$i]['latin_name'] ?? null)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /**
      * 栽培植物（品種群 / 品種）的上階層限制
      * - 品種群：cv_taxon_name_id

@@ -369,7 +369,7 @@ export default defineComponent({
         const STAT_LABELS = [['nameCount', '學名筆數'], ['taxonCount', '物種筆數'], ['taiwanSpeciesCount', '臺灣存在種數']];
         const formatNumber = (n) => (typeof n === 'number' ? n.toLocaleString() : '—');
         const formatBytes = (n) => (typeof n === 'number' ? `${(n / 1024 / 1024).toFixed(1)} MB` : '—');
-        const formatSizes = (sizes) => ['name', 'taxon', 'namecode']
+        const formatSizes = (sizes) => ['name', 'taxon']
             .filter((k) => sizes[k] !== undefined).map((k) => `${k} ${formatBytes(sizes[k])}`).join('、');
         const statRows = computed(() => {
             if (!preview.value) return [];

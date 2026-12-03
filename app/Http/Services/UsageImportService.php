@@ -45,6 +45,7 @@ class UsageImportService
 
     private Collection $nomenclatures;    // key: name
     private Collection $rankMap;          // key: key
+    private ParentTaxonService $parentService;
 
     /** @var callable|null  function(string $phase, int $done) */
     public $onProgress = null;
@@ -96,6 +97,7 @@ class UsageImportService
     {
         $this->sheet = $sheet;
         $this->namespaceId = $namespaceId;
+        $this->parentService = app(ParentTaxonService::class);
     }
 
     /**
@@ -205,7 +207,7 @@ class UsageImportService
         if (empty($this->needDefaultParent)) {
             return;
         }
-        $parentMap = app(ParentTaxonService::class)->resolveMany(array_values($this->needDefaultParent));
+        $parentMap = $this->parentService->resolveMany(array_values($this->needDefaultParent));
         foreach ($this->needDefaultParent as $row => $taxonNameId) {
             if (isset($this->resolved[$row])) {
                 $this->resolved[$row]['parent_taxon_name_id'] = $parentMap[(int) $taxonNameId] ?? null;
@@ -452,6 +454,14 @@ class UsageImportService
                 }
             } else {
                 $this->addError($row, '查無此 Parent Taxon');
+            }
+
+            // 上階層限制（與介面相同）；留空自動帶入的不檢查，標題列不存上階層也不檢查
+            if ($taxonName && $parentTaxonName && !$isTitle) {
+                $parentError = $this->parentService->parentError($taxonName, $parentTaxonName);
+                if ($parentError) {
+                    $this->addError($row, 'parant_taxon：' . (ParentTaxonService::PARENT_ERROR_MESSAGES[$parentError] ?? $parentError));
+                }
             }
         }
 
