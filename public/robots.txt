@@ -1,2 +1,7 @@
+User-agent: ExaSearchBot
+User-agent: ShapBot
+User-agent: AhrefsBot
+Disallow: /
+
 User-agent: *
 Disallow:

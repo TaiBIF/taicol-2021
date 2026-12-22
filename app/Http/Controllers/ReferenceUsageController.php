@@ -155,37 +155,14 @@ class ReferenceUsageController extends Controller
             'properties.common_names' => 'nullable|array',
             'properties.indications' => 'required_if:status,misapplied,undetermined',
             'parent_taxon_name_id' => function ($attribute, $parentTaxonNameId, $fail) use ($taxonNameId) {
-                // validate parent taxon name id
-                $taxonName = TaxonName::with(['rank'])->where('id', $taxonNameId)->first();
+                // 上階層限制與 Excel 匯入共用（ParentTaxonService::parentError）
+                $taxonName = TaxonName::find($taxonNameId);
+                $parentTaxonName = $parentTaxonNameId ? TaxonName::find($parentTaxonNameId) : null;
 
-                $parentTaxonName = TaxonName::with(['rank'])->where('id', $parentTaxonNameId)->first();
-
-                $speciesParentKey = ['genus', 'subgenus', 'section', 'subsection'];
-
-                // 種下階層
-                $underSpecies = ['aberration', 'morph', 'stirp', 'race', 'special-form', 'subform', 'form', 'nothovariety', 'subvariety', 'variety', 'nothosubspecies', 'subspecies'];
-
-                if (!$taxonName) {
+                if (!$taxonName || ($parentTaxonNameId && !$parentTaxonName)) {
                     $fail('usage.wrongParent');
-                // 栽培植物（品種群 / 品種）
-                } else if (Rank::isCultivarKey($taxonName->rank->key)) {
-                    if (!$this->parentService->isValidCultivarParent($taxonName, $parentTaxonNameId)) {
-                        $fail('usage.wrongParent');
-                    }
-                } else if ($taxonName->rank->key === 'species' && (!$parentTaxonName || !in_array($parentTaxonName->rank->key, $speciesParentKey))) {
-                    $fail('usage.wrongParent');
-                // 種下
-                } else if (in_array($taxonName->rank->key, $underSpecies) && count($taxonName->properties['species_layers'] ?? []) == 1 && ($taxonName->properties['species_id'] ?? null) != $parentTaxonNameId) {
-                    $fail('usage.wrongParent');
-                // 種下下
-                } else if (in_array($taxonName->rank->key, $underSpecies) && count($taxonName->properties['species_layers'] ?? []) == 2) {
-                    $correctParentTaxonNameString = $taxonName->properties['latin_genus'] . ' '  . $taxonName->properties['latin_s1'];
-                    $correctParentTaxonNameString .= ' ' . $taxonName->properties['species_layers'][0]['rank_abbreviation'] . ' ' . $taxonName->properties['species_layers'][0]['latin_name'];
-                    if (!$parentTaxonName || $parentTaxonName->name != $correctParentTaxonNameString){
-                        $fail('usage.wrongParent');
-                    }
-                } else if ($parentTaxonNameId === $taxonNameId) {
-                    $fail('common.selfNotAllowed');
+                } else if ($error = $this->parentService->parentError($taxonName, $parentTaxonName)) {
+                    $fail($error);
                 }
             },
             'type_specimens.*.use' => 'required',

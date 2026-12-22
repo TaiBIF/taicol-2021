@@ -41,6 +41,12 @@ export default {
     // usage
     // 'usage.wrongRank': '請選擇正確的種下上階層',
     'usage.wrongParent': '請選擇正確上階層',
+    'usage.parentSelf': '上階層不能為自己',
+    'usage.parentRankNotHigher': '上階層的階層必須高於本身',
+    'usage.speciesParentRank': '種的上階層只能是屬、亞屬、節或亞節',
+    'usage.infraspeciesParent': '種下的上階層必須是所屬的種',
+    'usage.infraspeciesParentLayer': '種下下的上階層必須是上一層的種下',
+    'usage.cultivarParent': '品種群／品種的上階層必須是前綴分類群（品種也可為相同前綴的品種群）',
     'usage.firstMustBeAccepted': '第一張卡片必須為有效學名',
     'usage.hasTaxonUsageExists': '本筆學名使用已被收錄，請以「編輯」代替「刪除再新增」。',
     'usage.hasReferenceUsageExists': '已有相同學名使用存在，無法匯入所有學名使用。若需要更新已建立學名使用內容，請使用「編輯異名表」更新內容。',

@@ -41,6 +41,12 @@ export default {
     // usage
     // 'usage.wrongRank': 'Please select the correct rank',
     'usage.wrongParent': 'Please select the correct parent',
+    'usage.parentSelf': 'Parent cannot be itself',
+    'usage.parentRankNotHigher': 'Parent rank must be higher than this taxon',
+    'usage.speciesParentRank': 'Parent of a species must be a genus, subgenus, section or subsection',
+    'usage.infraspeciesParent': 'Parent of an infraspecific taxon must be its species',
+    'usage.infraspeciesParentLayer': 'Parent must be the infraspecific taxon one level up',
+    'usage.cultivarParent': 'Parent of a cultivar group / cultivar must be its prefix taxon (a cultivar may also use a cultivar group with the same prefix)',
     'usage.firstMustBeAccepted': 'First card should be accepted.',
     'usage.hasTaxonUsageExists': 'This usage has been referenced. Please use "Edit" instead of "Delete and Re-add".',
     'usage.hasReferenceUsageExists': 'Some usages could not be imported because identical records already exist. To update existing usages, please use "Edit Checklist" to make changes.',
